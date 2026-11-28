@@ -1,0 +1,13 @@
+{
+  "entry": "client/dist/index.html",
+  "managedCronJobs": [],
+  "name": "みんなの勉強ポイント",
+  "platformVersion": 31,
+  "runtime": "typescript",
+  "slug": "qiao-dou-nomian-qiang-pointo",
+  "targets": [
+    "mobile",
+    "desktop",
+    "widget"
+  ]
+}

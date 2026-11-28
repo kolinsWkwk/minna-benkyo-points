@@ -1,0 +1,225 @@
+@import url('https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap');
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+  --text-5xl: 48px;
+  --text-5xl--line-height: 52px;
+}
+
+/* Dream Land palette: kirby pink, sky blue, warp-star yellow on a soft
+   pink sky. Dark mode is the same world at night. */
+:root {
+  color-scheme: light;
+  --bg: #ffeef6;
+  --surface: #ffffff;
+  --surface-2: #ffe0ee;
+  --text: #4a2440;
+  --dim: #9c5f83;
+  --border: #ffc2d9;
+  --accent: #ff5d7e;
+  --gold: #f5a623;
+  --gold-text: #b45309;
+  --star: #ffc531;
+  --mint: #1ea7d8;
+  --pink: #ff8fb8;
+  --pink-deep: #f0568c;
+  --radius: 24px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface-2);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #241a3d;
+    --surface: #33255a;
+    --surface-2: #3f2f6e;
+    --text: #fdf2f8;
+    --dim: #c9a8d8;
+    --border: #57448c;
+    --accent: #ff7d9c;
+    --gold: #ffb703;
+    --gold-text: #ffd34d;
+    --star: #ffd34d;
+    --mint: #4cc9f0;
+    --pink: #ff9ec4;
+    --pink-deep: #ff7fab;
+  }
+}
+
+/* Per-child background themes: the app root carries
+   data-child-theme="<color>" for the displayed child, and the whole
+   palette re-tints. Pink is the default :root palette above. */
+[data-child-theme="blue"] {
+  --bg: #e9f6ff;
+  --surface-2: #d8efff;
+  --text: #1f3a52;
+  --dim: #5b82a0;
+  --border: #a9dbff;
+  --accent: #2f9be8;
+  --pink: #82c8f7;
+  --pink-deep: #1f8ad6;
+}
+[data-child-theme="green"] {
+  --bg: #eafaf0;
+  --surface-2: #d3f3e0;
+  --text: #1e4030;
+  --dim: #5f8a72;
+  --border: #a5e3c0;
+  --accent: #1faa74;
+  --pink: #7ed6ab;
+  --pink-deep: #17915f;
+}
+[data-child-theme="yellow"] {
+  --bg: #fff8e1;
+  --surface-2: #ffefc2;
+  --text: #4a3a10;
+  --dim: #96794a;
+  --border: #ffd98a;
+  --accent: #e8930c;
+  --pink: #ffc94d;
+  --pink-deep: #d97f06;
+}
+[data-child-theme="purple"] {
+  --bg: #f3efff;
+  --surface-2: #e4ddff;
+  --text: #352a5e;
+  --dim: #7a6ba3;
+  --border: #c3b3ff;
+  --accent: #7c5cd6;
+  --pink: #b79ffa;
+  --pink-deep: #6a48c9;
+}
+
+/* カラピチのノア theme: pink hair and pink eyes on a soft pink sky,
+   applied while a child whose character is ノア is displayed. */
+[data-child-theme="noa"] {
+  --bg: #ffeef6;
+  --surface-2: #ffd9ec;
+  --text: #5c2340;
+  --dim: #a85a80;
+  --border: #ffabd2;
+  --accent: #ff5d7e;
+  --gold-text: #b45309;
+  --pink: #ff8fb8;
+  --pink-deep: #f0568c;
+}
+
+@media (prefers-color-scheme: dark) {
+  [data-child-theme="blue"] {
+    --bg: #16283f;
+    --surface: #1f3a5c;
+    --surface-2: #2a4d78;
+    --text: #f2f8ff;
+    --dim: #a8c6e2;
+    --border: #3d6394;
+    --accent: #5db4f5;
+    --pink: #8ecdfa;
+    --pink-deep: #6db9f7;
+  }
+  [data-child-theme="green"] {
+    --bg: #14301f;
+    --surface: #1d4530;
+    --surface-2: #285c40;
+    --text: #f2fbf5;
+    --dim: #a9d4ba;
+    --border: #356e4e;
+    --accent: #4cc98d;
+    --pink: #8fe0b6;
+    --pink-deep: #63d69c;
+  }
+  [data-child-theme="yellow"] {
+    --bg: #33270e;
+    --surface: #4a3a16;
+    --surface-2: #5f4a1e;
+    --text: #fffaf0;
+    --dim: #d8c08a;
+    --border: #7d6228;
+    --accent: #ffb703;
+    --pink: #ffd34d;
+    --pink-deep: #ffcf4d;
+  }
+  [data-child-theme="purple"] {
+    --bg: #241a3d;
+    --surface: #33255a;
+    --surface-2: #3f2f6e;
+    --text: #f7f3ff;
+    --dim: #c9a8d8;
+    --border: #57448c;
+    --accent: #a78bfa;
+    --pink: #c4b0fd;
+    --pink-deep: #b79ffa;
+  }
+  [data-child-theme="noa"] {
+    --bg: #2b1626;
+    --surface: #42213a;
+    --surface-2: #542c4a;
+    --text: #fff2f8;
+    --dim: #e0a9c4;
+    --border: #6d3a58;
+    --accent: #ff7d9c;
+    --pink: #ff9ec4;
+    --pink-deep: #ff7fab;
+  }
+}
+
+body {
+  font-family: "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Hiragino Sans",
+    system-ui, sans-serif;
+}
+
+/* Phone tap targets: at least 32px tall. */
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2rem;
+  }
+}
+
+@keyframes pop-in {
+  0% { transform: scale(0.6); opacity: 0; }
+  60% { transform: scale(1.12); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.pop-in {
+  animation: pop-in 0.45s ease-out both;
+}
+
+@keyframes bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+.bob {
+  animation: bob 2.6s ease-in-out infinite;
+}
+
+@keyframes twinkle {
+  0%, 100% { opacity: 0.25; transform: scale(0.85); }
+  50% { opacity: 0.9; transform: scale(1.1); }
+}
+.twinkle {
+  animation: twinkle 3s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pop-in, .bob, .twinkle { animation: none; }
+}

@@ -1,0 +1,160 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1795812399219,
+      "tag": "0001_initial",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1795812399219,
+      "tag": "0002_study_points_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795813132668,
+      "tag": "0003_add_proof_photo_to_study_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1795813640741,
+      "tag": "0004_speed_bonus_and_handwriting_score",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1795813937445,
+      "tag": "0005_quiz_score_bonus_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1795814807998,
+      "tag": "0006_day_type_bonus_and_calendar",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1795815257604,
+      "tag": "0007_morning_bonus_frame_and_play_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1795815877899,
+      "tag": "0008_hensachi_bonus_and_daily_tasks",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1795815877899,
+      "tag": "0009_problem_records_and_long_tasks",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1795815877899,
+      "tag": "0010_task_pool_and_deadlines",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1795816674377,
+      "tag": "0011_multi_child_support",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1795818152525,
+      "tag": "0012_study_unit_parts_and_ranges",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1795818813753,
+      "tag": "0013_task_unit_and_page_ranges",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1795821787146,
+      "tag": "0014_task_pick_approval_and_completion_bonuses",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1795823844254,
+      "tag": "0015_bonus_deadlines_completion_time_drop_long_tasks",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1795827032919,
+      "tag": "0016_handwriting_average_bonus_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1795827032919,
+      "tag": "0017_juku_schedule_for_auto_deadlines",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1795838309731,
+      "tag": "0018_add_description_to_task_pool",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1795839772394,
+      "tag": "0019_reopen_tasks_whose_session_was_rejected",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1795842087246,
+      "tag": "0020_child_theme_color",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1795853986931,
+      "tag": "0021_child_character_noa",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1795854565841,
+      "tag": "0022_noa_mascot_design_variants",
+      "breakpoints": true
+    }
+  ]
+}
