@@ -1,0 +1,1765 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>みんなの勉強ポイント</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;700;800&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #fff5f8;
+        --bg-grad: #ffe9f1;
+        --surface: #ffffff;
+        --surface-2: #fff0f5;
+        --ink: #402b35;
+        --muted: #a07e8f;
+        --line: #f2cfdd;
+        --pink: #ff6b9d;
+        --pink-deep: #e84e83;
+        --pink-soft: #ffe0ec;
+        --sky: #2f9fd8;
+        --sky-soft: #dff3fd;
+        --green: #3cb45f;
+        --green-soft: #e0f7e5;
+        --red: #e14b4b;
+        --red-soft: #fde3e1;
+        --yellow: #d99a06;
+        --yellow-soft: #fdf3d3;
+        --other: #8d7fc9;
+        --other-soft: #eae6fa;
+        --good: #1d9e57;
+        --warn: #d97706;
+        --shadow: 0 4px 18px rgba(232, 78, 131, 0.12);
+        --radius: 20px;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #241a21;
+          --bg-grad: #2e1e2a;
+          --surface: #33252f;
+          --surface-2: #3c2a38;
+          --ink: #f8e9f0;
+          --muted: #bd9cae;
+          --line: #55374a;
+          --pink-soft: #59303f;
+          --sky-soft: #1e3d4f;
+          --green-soft: #1e4630;
+          --red-soft: #522b29;
+          --yellow-soft: #51451c;
+          --other-soft: #3a3460;
+          --shadow: 0 4px 18px rgba(0, 0, 0, 0.4);
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        font-family: "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", system-ui, sans-serif;
+        background: linear-gradient(180deg, var(--bg-grad), var(--bg) 240px);
+        color: var(--ink);
+        min-height: 100vh;
+        -webkit-text-size-adjust: 100%;
+      }
+      button, input, select, textarea { font: inherit; color: inherit; }
+      button, select, input:not([type="checkbox"]) { min-height: 40px; }
+      button { cursor: pointer; }
+      :focus-visible { outline: 3px solid var(--pink); outline-offset: 2px; }
+
+      /* ---------- 404 camouflage ---------- */
+      #camouflage {
+        min-height: 100vh;
+        background: #fff;
+        color: #000;
+        font-family: "Times New Roman", serif;
+        padding: 24px 16px;
+      }
+      #camouflage h1 { font-size: 28px; font-weight: bold; margin: 0 0 8px; }
+      #camouflage hr { border: none; border-top: 1px solid #000; }
+      #camouflage .nf-center { text-align: center; font-size: 14px; }
+      #nf-login-link {
+        display: inline-block; margin-top: 64px; padding: 10px 14px;
+        font-family: sans-serif; font-size: 11px; color: #c9c9c9; text-decoration: none;
+      }
+      #auth-panel {
+        max-width: 340px; margin: 24px auto 0; font-family: sans-serif; color: #222;
+        border: 1px solid #ddd; border-radius: 8px; padding: 20px; background: #fff;
+      }
+      #auth-panel h2 { font-size: 16px; margin: 0 0 14px; font-weight: 600; }
+      #auth-panel label { display: block; font-size: 13px; margin: 12px 0 4px; }
+      #auth-panel input {
+        width: 100%; padding: 9px 10px; border: 1px solid #bbb; border-radius: 6px;
+        font-size: 15px; background: #fff; color: #222; min-height: 42px;
+      }
+      #auth-panel button.primary {
+        width: 100%; margin-top: 18px; padding: 11px; border: none; border-radius: 6px;
+        background: #333; color: #fff; font-size: 15px; min-height: 44px;
+      }
+      #auth-panel .switch { margin-top: 14px; font-size: 13px; text-align: center; }
+      #auth-panel .switch button { background: none; border: none; color: #2563eb; text-decoration: underline; padding: 8px; min-height: 36px; }
+      #auth-msg { font-size: 13px; margin-top: 12px; line-height: 1.6; white-space: pre-wrap; }
+      #auth-msg.err { color: #b91c1c; }
+      #auth-msg.ok { color: #15803d; }
+
+      /* ---------- App frame ---------- */
+      #app { max-width: 760px; margin: 0 auto; padding: 0 14px 90px; }
+      header.top {
+        display: flex; align-items: center; gap: 10px;
+        padding: 16px 2px 6px;
+      }
+      header.top .logo { flex: none; }
+      header.top h1 { font-size: 21px; font-weight: 800; margin: 0; letter-spacing: 0.02em; }
+      header.top .spacer { flex: 1; }
+      .ghost-btn {
+        background: var(--surface); border: 2px solid var(--line); color: var(--muted);
+        border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 700; min-height: 38px;
+      }
+      .childbar {
+        display: flex; gap: 8px; overflow-x: auto; padding: 10px 2px 4px;
+        scrollbar-width: none;
+      }
+      .childbar::-webkit-scrollbar { display: none; }
+      .child-chip {
+        flex: none; display: inline-flex; align-items: center; gap: 8px;
+        border: 3px solid var(--line); background: var(--surface); color: var(--ink);
+        border-radius: 999px; padding: 6px 16px 6px 8px; font-weight: 800; font-size: 15px; min-height: 46px;
+      }
+      .child-chip.active { border-color: var(--pink); background: var(--pink-soft); }
+      .avatar {
+        width: 30px; height: 30px; border-radius: 50%; flex: none;
+        display: inline-flex; align-items: center; justify-content: center;
+        color: #fff; font-weight: 800; font-size: 15px;
+      }
+      .balance-card {
+        margin-top: 10px; border-radius: var(--radius); padding: 16px 18px;
+        background: linear-gradient(120deg, var(--pink), #ff8fb5);
+        color: #fff; box-shadow: var(--shadow);
+        display: flex; align-items: center; gap: 14px;
+      }
+      .balance-card .pts { font-size: 34px; font-weight: 800; line-height: 1; }
+      .balance-card .pts small { font-size: 16px; font-weight: 700; }
+      .balance-card .lbl { font-size: 13px; font-weight: 700; opacity: 0.92; }
+      .balance-card .today { margin-left: auto; text-align: right; font-size: 13px; font-weight: 700; line-height: 1.5; }
+      nav.tabs {
+        display: flex; gap: 8px; margin: 16px 0 4px;
+        position: sticky; top: 0; z-index: 5; padding: 8px 0;
+        background: linear-gradient(180deg, var(--bg) 78%, transparent);
+      }
+      nav.tabs button {
+        flex: 1; border: 3px solid var(--line); background: var(--surface); color: var(--muted);
+        border-radius: 999px; font-weight: 800; font-size: 15px; padding: 8px 4px; min-height: 46px;
+        position: relative;
+      }
+      nav.tabs button.active { border-color: var(--pink); background: var(--pink); color: #fff; }
+      nav.tabs .badge {
+        position: absolute; top: -7px; right: 8px; background: var(--red); color: #fff;
+        font-size: 11px; font-weight: 800; border-radius: 999px; padding: 1px 7px; line-height: 1.5;
+      }
+
+      .card {
+        background: var(--surface); border: 2px solid var(--line); border-radius: var(--radius);
+        padding: 16px; margin-top: 14px; box-shadow: var(--shadow);
+      }
+      .card h2 {
+        font-size: 17px; font-weight: 800; margin: 0 0 4px;
+        display: flex; align-items: center; gap: 8px;
+      }
+      .card h2 .star { color: var(--pink); }
+      .card .hint { font-size: 13px; color: var(--muted); margin: 2px 0 10px; line-height: 1.6; }
+      .empty { text-align: center; color: var(--muted); font-size: 14px; padding: 18px 8px; line-height: 1.7; }
+
+      .task-row {
+        display: flex; align-items: center; gap: 10px;
+        border: 2px solid var(--line); border-radius: 16px; padding: 10px 12px; margin-top: 10px;
+        background: var(--surface);
+      }
+      .task-row.done { opacity: 0.75; background: var(--surface-2); }
+      .task-main { flex: 1; min-width: 0; }
+      .task-title { font-weight: 800; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+      .task-sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; line-height: 1.5; }
+      .chip {
+        flex: none; font-size: 12px; font-weight: 800; border-radius: 999px; padding: 3px 10px; line-height: 1.6;
+      }
+      .chip.kokugo { background: var(--red-soft); color: var(--red); }
+      .chip.sansu { background: var(--sky-soft); color: var(--sky); }
+      .chip.rika { background: var(--green-soft); color: var(--green); }
+      .chip.shukudai { background: var(--yellow-soft); color: var(--yellow); }
+      .chip.other { background: var(--other-soft); color: var(--other); }
+      .status-badge { flex: none; font-size: 12px; font-weight: 800; border-radius: 999px; padding: 3px 10px; }
+      .status-badge.wait { background: var(--yellow-soft); color: var(--warn); }
+      .status-badge.done { background: var(--green-soft); color: var(--good); }
+      .btn {
+        border: none; border-radius: 999px; font-weight: 800; padding: 8px 18px;
+        background: var(--pink); color: #fff; font-size: 14px; min-height: 42px;
+        box-shadow: 0 3px 0 var(--pink-deep);
+      }
+      .btn:active { transform: translateY(2px); box-shadow: none; }
+      .btn:disabled { opacity: 0.45; box-shadow: none; }
+      .btn.sub { background: var(--surface); color: var(--pink-deep); border: 2px solid var(--pink); box-shadow: none; }
+      .btn.blue { background: var(--sky); box-shadow: 0 3px 0 #1f7cae; }
+      .btn.gray { background: var(--surface); color: var(--muted); border: 2px solid var(--line); box-shadow: none; }
+      .btn.danger { background: var(--surface); color: var(--red); border: 2px solid var(--red); box-shadow: none; }
+      .btn.small { padding: 5px 13px; font-size: 13px; min-height: 38px; }
+
+      form.grid { display: grid; gap: 10px; }
+      .field label { display: block; font-size: 13px; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+      .field input, .field select, .field textarea {
+        width: 100%; border: 2px solid var(--line); border-radius: 12px; padding: 9px 12px;
+        background: var(--surface); font-size: 15px; min-height: 44px;
+      }
+      .field textarea { min-height: 64px; resize: vertical; }
+      .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+      @media (max-width: 480px) { .row3 { grid-template-columns: 1fr 1fr; } }
+
+      .photo-thumb { width: 54px; height: 54px; object-fit: cover; border-radius: 12px; border: 2px solid var(--line); flex: none; }
+
+      /* calendar */
+      .cal-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+      .cal-head .ym { font-weight: 800; font-size: 16px; flex: 1; text-align: center; }
+      .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+      .cal-dow { text-align: center; font-size: 11.5px; font-weight: 800; color: var(--muted); padding: 4px 0; }
+      .cal-cell {
+        border: 2px solid var(--line); border-radius: 12px; min-height: 58px; padding: 4px 5px;
+        background: var(--surface); text-align: left; width: 100%;
+      }
+      .cal-cell.today { border-color: var(--pink); }
+      .cal-cell.sel { background: var(--pink-soft); }
+      .cal-cell .d { font-size: 12.5px; font-weight: 800; }
+      .cal-cell .gain { font-size: 11px; font-weight: 800; color: var(--good); display: block; }
+      .cal-cell .spend { font-size: 11px; font-weight: 800; color: var(--pink-deep); display: block; }
+      .ledger-row { display: flex; gap: 8px; align-items: baseline; padding: 8px 2px; border-bottom: 1px dashed var(--line); font-size: 14px; }
+      .ledger-row .amt { margin-left: auto; font-weight: 800; white-space: nowrap; }
+      .ledger-row .amt.plus { color: var(--good); }
+      .ledger-row .amt.minus { color: var(--pink-deep); }
+      .ledger-row .memo { color: var(--muted); font-size: 12.5px; }
+
+      /* play timer */
+      .timer-display { font-size: 46px; font-weight: 800; text-align: center; letter-spacing: 0.04em; margin: 8px 0; font-variant-numeric: tabular-nums; }
+      .timer-alert {
+        background: var(--yellow-soft); border: 2px solid var(--yellow); border-radius: 16px;
+        padding: 12px; text-align: center; font-weight: 800; margin-top: 10px; line-height: 1.6;
+      }
+
+      /* modal */
+      #modal-root { position: fixed; inset: 0; z-index: 50; display: none; }
+      #modal-root.open { display: block; }
+      .modal-back { position: absolute; inset: 0; background: rgba(40, 15, 28, 0.55); }
+      .modal-box {
+        position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+        width: min(92vw, 430px); max-height: 88vh; overflow-y: auto;
+        background: var(--surface); border-radius: 22px; padding: 20px; box-shadow: var(--shadow);
+      }
+      .modal-box h3 { margin: 0 0 12px; font-size: 17px; font-weight: 800; }
+
+      #toast {
+        position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%) translateY(80px);
+        background: var(--ink); color: var(--bg); font-weight: 800; font-size: 14px;
+        padding: 11px 20px; border-radius: 999px; z-index: 80; opacity: 0; transition: all 0.25s;
+        max-width: 92vw; text-align: center; pointer-events: none;
+      }
+      #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+      .check-row { display: flex; align-items: center; gap: 10px; padding: 6px; border-bottom: 1px dashed var(--line); }
+      .check-row label { display: flex; align-items: center; gap: 10px; flex: 1; min-height: 40px; cursor: pointer; }
+      .check-row input[type="checkbox"] { width: 24px; height: 24px; accent-color: var(--pink); flex: none; }
+      .weekday-picker { display: flex; gap: 5px; flex-wrap: wrap; }
+      .weekday-picker label {
+        display: inline-flex; align-items: center; justify-content: center; position: relative;
+        min-width: 40px; min-height: 40px; border: 2px solid var(--line); border-radius: 12px;
+        font-weight: 800; font-size: 13.5px; cursor: pointer; padding: 4px 6px;
+      }
+      .weekday-picker input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+      .weekday-picker label:has(input:checked) { background: var(--pink); border-color: var(--pink); color: #fff; }
+      .color-picker { display: flex; gap: 8px; flex-wrap: wrap; }
+      .color-picker label { width: 42px; height: 42px; border-radius: 50%; cursor: pointer; border: 3px solid transparent; display: block; position: relative; }
+      .color-picker input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+      .color-picker label:has(input:checked) { border-color: var(--ink); }
+      .pin-input {
+        width: 100%; text-align: center; font-size: 26px; font-weight: 800; letter-spacing: 0.5em;
+        border: 2px solid var(--line); border-radius: 14px; background: var(--surface); padding: 10px; min-height: 58px;
+      }
+      .sect-title { font-size: 14px; font-weight: 800; color: var(--muted); margin: 18px 0 4px; }
+      .divider { border: none; border-top: 2px dashed var(--line); margin: 16px 0; }
+      .small-note { font-size: 12px; color: var(--muted); line-height: 1.6; }
+    </style>
+  </head>
+  <body>
+    <!-- ================= 404 camouflage ================= -->
+    <div id="camouflage">
+      <h1>404 Not Found</h1>
+      <hr />
+      <p class="nf-center">nginx</p>
+      <div style="text-align:center">
+        <a href="#" id="nf-login-link">login</a>
+      </div>
+      <div id="auth-panel" hidden>
+        <h2 id="auth-title">ログイン</h2>
+        <form id="auth-form">
+          <label for="auth-email">メールアドレス</label>
+          <input id="auth-email" type="email" autocomplete="email" required />
+          <label for="auth-password">パスワード</label>
+          <input id="auth-password" type="password" autocomplete="current-password" required />
+          <button class="primary" type="submit" id="auth-submit">ログイン</button>
+        </form>
+        <div id="auth-msg" role="status"></div>
+        <div class="switch">
+          <span id="auth-switch-text">アカウントがない場合は</span>
+          <button type="button" id="auth-switch">新規登録</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= App ================= -->
+    <div id="app" hidden>
+      <header class="top">
+        <span class="logo" aria-hidden="true">
+          <svg width="40" height="40" viewBox="0 0 48 48"><circle cx="24" cy="27" r="18" fill="#ff8fb5"/><circle cx="11" cy="13" r="6" fill="#ff8fb5"/><circle cx="37" cy="13" r="6" fill="#ff8fb5"/><ellipse cx="18" cy="25" rx="2.6" ry="4" fill="#402b35"/><ellipse cx="30" cy="25" rx="2.6" ry="4" fill="#402b35"/><circle cx="18" cy="23.4" r="1.1" fill="#fff"/><circle cx="30" cy="23.4" r="1.1" fill="#fff"/><ellipse cx="12.5" cy="31" rx="3.4" ry="2" fill="#ff5d8f" opacity="0.65"/><ellipse cx="35.5" cy="31" rx="3.4" ry="2" fill="#ff5d8f" opacity="0.65"/><path d="M20 32q4 3.4 8 0" stroke="#402b35" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>
+        </span>
+        <h1>みんなの勉強ポイント</h1>
+        <span class="spacer"></span>
+        <button class="ghost-btn" id="logout-btn" type="button">ログアウト</button>
+      </header>
+
+      <div class="childbar" id="childbar"></div>
+
+      <div class="balance-card" id="balance-card">
+        <div>
+          <div class="lbl">ポイント残高</div>
+          <div class="pts"><span id="balance-num">0</span> <small>pt</small></div>
+        </div>
+        <div class="today" id="balance-today"></div>
+      </div>
+
+      <nav class="tabs" role="tablist">
+        <button type="button" data-tab="study" class="active">べんきょう</button>
+        <button type="button" data-tab="calendar">カレンダー</button>
+        <button type="button" data-tab="parent">おうちの人<span class="badge" id="parent-badge" hidden>0</span></button>
+      </nav>
+
+      <main>
+        <section id="tab-study"></section>
+        <section id="tab-calendar" hidden></section>
+        <section id="tab-parent" hidden></section>
+      </main>
+    </div>
+
+    <div id="modal-root"></div>
+    <div id="toast" role="status"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+    <script>
+      /* Camouflage login入口だけは接続ライブラリに依存せず必ず動かす */
+      document.getElementById("nf-login-link").addEventListener("click", function (e) {
+        e.preventDefault();
+        document.getElementById("auth-panel").hidden = false;
+        var em = document.getElementById("auth-email");
+        if (em) em.focus();
+      });
+    </script>
+    <script>
+      "use strict";
+      /* ================= Config ================= */
+      const SUPABASE_URL = "https://dqhbhowxofgoytsakmtk.supabase.co";
+      const SUPABASE_KEY = "sb_publishable_0OWUxy4mI5iTbU5Tq0vrBA_IR-qHRhb";
+      const db = typeof supabase !== "undefined" ? supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+
+      const SUBJECTS = ["国語", "算数", "理科", "宿題", "その他"];
+      const CATEGORIES = {
+        "国語": ["復テ直し", "漢字", "語句", "基本", "知識", "その他"],
+        "算数": ["復テ直し", "テキスト", "総問", "計算", "その他"],
+        "理科": ["復テ直し", "テキスト", "その他"],
+        "宿題": ["その他"],
+        "その他": ["その他"],
+      };
+      const SUBJ_CLASS = { "国語": "kokugo", "算数": "sansu", "理科": "rika", "宿題": "shukudai", "その他": "other" };
+      const CHILD_COLORS = ["#ff6b9d", "#2f9fd8", "#3cb45f", "#f0a202", "#8d7fc9", "#ef6461", "#14b8a6", "#f472b6"];
+      const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+      const HOLIDAYS = new Set([
+        "2025-11-24",
+        "2026-01-01", "2026-01-12", "2026-02-11", "2026-02-23", "2026-03-20",
+        "2026-04-29", "2026-05-03", "2026-05-04", "2026-05-05", "2026-05-06",
+        "2026-07-20", "2026-08-11", "2026-09-21", "2026-09-22", "2026-09-23",
+        "2026-10-12", "2026-11-03", "2026-11-23",
+        "2027-01-01", "2027-01-11", "2027-02-11", "2027-02-23", "2027-03-20",
+        "2027-04-29", "2027-05-03", "2027-05-04", "2027-05-05",
+        "2027-07-19", "2027-08-11", "2027-09-20", "2027-09-21", "2027-09-23",
+        "2027-10-11", "2027-11-03", "2027-11-23",
+      ]);
+
+      /* ================= State ================= */
+      const state = {
+        user: null,
+        children: [],
+        childId: null,
+        settings: null,
+        balance: 0,
+        tab: "study",
+        parentUnlocked: false,
+        pinHash: null,
+        calCursor: null,
+        calSelected: null,
+        play: null,
+        pendingCount: 0,
+      };
+
+      /* ================= Helpers ================= */
+      const $ = (sel, el) => (el || document).querySelector(sel);
+      const $$ = (sel, el) => Array.from((el || document).querySelectorAll(sel));
+      function esc(s) {
+        return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      }
+      function toast(msg) {
+        const t = $("#toast");
+        t.textContent = msg;
+        t.classList.add("show");
+        clearTimeout(toast._timer);
+        toast._timer = setTimeout(() => t.classList.remove("show"), 2600);
+      }
+      function jstToday() {
+        return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+      }
+      function jstTimeNow() {
+        return new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Tokyo", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
+      }
+      function dateAdd(dateStr, days) {
+        const d = new Date(dateStr + "T12:00:00Z");
+        d.setUTCDate(d.getUTCDate() + days);
+        return d.toISOString().slice(0, 10);
+      }
+      function weekdayOf(dateStr) {
+        return new Date(dateStr + "T12:00:00Z").getUTCDay();
+      }
+      function isWeekendOrHoliday(dateStr) {
+        const w = weekdayOf(dateStr);
+        return w === 0 || w === 6 || HOLIDAYS.has(dateStr);
+      }
+      function fmtDate(dateStr) {
+        if (!dateStr) return "";
+        const parts = dateStr.split("-");
+        return Number(parts[1]) + "/" + Number(parts[2]) + "（" + WEEKDAYS[weekdayOf(dateStr)] + "）";
+      }
+      function daysUntil(dateStr) {
+        const a = new Date(jstToday() + "T12:00:00Z");
+        const b = new Date(dateStr + "T12:00:00Z");
+        return Math.round((b - a) / 86400000);
+      }
+      function childColor(child) {
+        return (child && child.theme && child.theme.color) || CHILD_COLORS[0];
+      }
+      function currentChild() {
+        return state.children.find((c) => c.id === state.childId) || null;
+      }
+      async function sha256(str) {
+        const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+        return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+      }
+      function autoTitle(t) {
+        if (t.title && t.title.trim()) return t.title.trim();
+        return [t.subject, t.category, t.detail].filter(Boolean).join(" ");
+      }
+      async function addLedger(childId, kind, points, memo, refType, refId, occurredAt) {
+        const row = { child_id: childId, kind, points, memo: memo || null, ref_type: refType || null, ref_id: refId || null };
+        if (occurredAt) row.occurred_at = occurredAt;
+        const { data, error } = await db.from("point_ledger").insert(row).select().single();
+        if (error) { console.error(error); return null; }
+        return data;
+      }
+      async function fetchBalance(childId) {
+        const { data, error } = await db.from("point_ledger").select("points").eq("child_id", childId);
+        if (error) { console.error(error); return 0; }
+        return (data || []).reduce((s, r) => s + r.points, 0);
+      }
+      async function uploadPhoto(file, path) {
+        const { error } = await db.storage.from("photos").upload(path, file, { upsert: true, contentType: file.type || "image/jpeg" });
+        if (error) { console.error(error); return null; }
+        return path;
+      }
+      async function signedUrl(path) {
+        if (!path) return null;
+        const { data } = await db.storage.from("photos").createSignedUrl(path, 3600);
+        return data ? data.signedUrl : null;
+      }
+      function openModal(html) {
+        const root = $("#modal-root");
+        root.innerHTML = '<div class="modal-back"></div><div class="modal-box">' + html + "</div>";
+        root.classList.add("open");
+        $(".modal-back", root).addEventListener("click", closeModal);
+      }
+      function closeModal() {
+        const root = $("#modal-root");
+        root.classList.remove("open");
+        root.innerHTML = "";
+      }
+    </script>
+    <script>
+      "use strict";
+      /* ================= Auth ================= */
+      let authMode = "login";
+      $("#auth-switch").addEventListener("click", () => {
+        authMode = authMode === "login" ? "signup" : "login";
+        $("#auth-title").textContent = authMode === "login" ? "ログイン" : "新規登録";
+        $("#auth-submit").textContent = authMode === "login" ? "ログイン" : "登録する";
+        $("#auth-switch-text").textContent = authMode === "login" ? "アカウントがない場合は" : "アカウントがある場合は";
+        $("#auth-switch").textContent = authMode === "login" ? "新規登録" : "ログイン";
+        $("#auth-password").setAttribute("autocomplete", authMode === "login" ? "current-password" : "new-password");
+        setAuthMsg("", "");
+      });
+      function setAuthMsg(msg, cls) {
+        const el = $("#auth-msg");
+        el.textContent = msg;
+        el.className = cls || "";
+      }
+      $("#auth-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!db) {
+          setAuthMsg("接続ライブラリの読み込みに失敗しました。通信環境を確認して、ページを再読み込みしてください。", "err");
+          return;
+        }
+        const email = $("#auth-email").value.trim();
+        const password = $("#auth-password").value;
+        const btn = $("#auth-submit");
+        btn.disabled = true;
+        setAuthMsg("", "");
+        try {
+          if (authMode === "signup") {
+            const { data, error } = await db.auth.signUp({ email, password });
+            if (error) throw error;
+            if (data.session) {
+              toast("登録しました");
+            } else {
+              setAuthMsg("確認メールを送信しました。メール内のリンクを開いて登録を完了してから、ログインしてください。", "ok");
+              authMode = "login";
+              $("#auth-title").textContent = "ログイン";
+              $("#auth-submit").textContent = "ログイン";
+            }
+          } else {
+            const { error } = await db.auth.signInWithPassword({ email, password });
+            if (error) throw error;
+          }
+        } catch (err) {
+          setAuthMsg("エラー: " + (err.message || err), "err");
+        } finally {
+          btn.disabled = false;
+        }
+      });
+      $("#logout-btn").addEventListener("click", async () => {
+        stopPlayTimer(false);
+        await db.auth.signOut();
+      });
+
+      async function onSession(session) {
+        state.user = session ? session.user : null;
+        if (state.user) {
+          $("#camouflage").hidden = true;
+          $("#app").hidden = false;
+          await loadChildren();
+          await sweepBonusesAndPhotos();
+          await refreshAll();
+        } else {
+          $("#camouflage").hidden = false;
+          $("#app").hidden = true;
+          state.parentUnlocked = false;
+        }
+      }
+
+      /* ================= Data loading ================= */
+      async function loadChildren() {
+        const { data, error } = await db.from("children").select("*").order("sort_order").order("created_at");
+        if (error) { console.error(error); state.children = []; }
+        else state.children = data || [];
+        if (!state.children.find((c) => c.id === state.childId)) {
+          state.childId = state.children.length ? state.children[0].id : null;
+        }
+        if (state.childId) await loadSettings();
+      }
+      async function loadSettings() {
+        if (!state.childId) { state.settings = null; return; }
+        const { data } = await db.from("child_settings").select("*").eq("child_id", state.childId).maybeSingle();
+        state.settings = data || {
+          child_id: state.childId, study_rate_minutes: 10, study_rate_points: 1,
+          speed_bonus_tiers: [], handwriting_threshold: 70, subject_complete_bonus: 10,
+          day_complete_bonus: 15, weekday_bonus: {}, weekend_bonus: {}, juku_weekdays: {},
+          exchange_minutes_per_point: 1,
+        };
+      }
+      async function loadPinHash() {
+        const { data } = await db.from("app_settings").select("value").eq("key", "parent_pin").maybeSingle();
+        state.pinHash = data && data.value && data.value.hash ? data.value.hash : "";
+      }
+
+      /* Bonus sweep: subject-complete (same day) & day-complete (next day), deduped by memo key.
+         Also hides/removes approved task photos older than 1 day. */
+      async function sweepBonusesAndPhotos() {
+        for (const child of state.children) {
+          const { data: st } = await db.from("child_settings").select("*").eq("child_id", child.id).maybeSingle();
+          const subjBonus = st ? st.subject_complete_bonus : 10;
+          const dayBonus = st ? st.day_complete_bonus : 15;
+          const { data: tasks } = await db.from("today_tasks")
+            .select("id,date,subject,status,photo_path,approved_at")
+            .eq("child_id", child.id).in("status", ["承認済", "完了"]);
+          if (tasks && tasks.length) {
+            const { data: ledger } = await db.from("point_ledger").select("memo").eq("child_id", child.id)
+              .in("kind", ["bonus_subject", "bonus_day"]);
+            const granted = new Set((ledger || []).map((r) => r.memo));
+            const today = jstToday();
+            const byDate = {};
+            tasks.forEach((t) => { (byDate[t.date] = byDate[t.date] || []).push(t); });
+            for (const date of Object.keys(byDate)) {
+              const list = byDate[date];
+              const subjects = {};
+              list.forEach((t) => { (subjects[t.subject] = subjects[t.subject] || []).push(t); });
+              for (const subj of Object.keys(subjects)) {
+                const key = "subject:" + date + ":" + subj;
+                if (subjBonus > 0 && !granted.has(key) && subjects[subj].every((t) => t.status === "完了")) {
+                  await addLedger(child.id, "bonus_subject", subjBonus, key, "today_tasks", null,
+                    new Date(date + "T12:00:00+09:00").toISOString());
+                  granted.add(key);
+                }
+              }
+              const dayKey = "day:" + date;
+              if (dayBonus > 0 && date < today && !granted.has(dayKey) && list.every((t) => t.status === "完了")) {
+                await addLedger(child.id, "bonus_day", dayBonus, dayKey, "today_tasks", null,
+                  new Date(dateAdd(date, 1) + "T00:00:00+09:00").toISOString());
+                granted.add(dayKey);
+              }
+            }
+            /* photo cleanup: approved photos older than 24h are removed */
+            const cutoff = Date.now() - 24 * 3600 * 1000;
+            for (const t of tasks) {
+              if (t.photo_path && t.approved_at && new Date(t.approved_at).getTime() < cutoff) {
+                await db.storage.from("photos").remove([t.photo_path]);
+                await db.from("today_tasks").update({ photo_path: null }).eq("id", t.id);
+              }
+            }
+          }
+        }
+      }
+
+      /* ================= Rendering: frame ================= */
+      function renderChildbar() {
+        const bar = $("#childbar");
+        if (!state.children.length) {
+          bar.innerHTML = '<span class="small-note">まだ子供が登録されていません。「おうちの人」タブから登録してください。</span>';
+          return;
+        }
+        bar.innerHTML = state.children.map((c) =>
+          '<button type="button" class="child-chip' + (c.id === state.childId ? " active" : "") + '" data-child="' + c.id + '">' +
+          '<span class="avatar" style="background:' + esc(childColor(c)) + '">' + esc((c.name || "?").slice(0, 1)) + "</span>" +
+          esc(c.name) + "</button>"
+        ).join("");
+        $$(".child-chip", bar).forEach((b) => b.addEventListener("click", async () => {
+          if (state.childId === b.dataset.child) return;
+          stopPlayTimer(false);
+          state.childId = b.dataset.child;
+          state.calSelected = null;
+          await loadSettings();
+          await refreshAll();
+        }));
+      }
+      async function renderBalance() {
+        if (!state.childId) { $("#balance-num").textContent = "0"; $("#balance-today").textContent = ""; return; }
+        state.balance = await fetchBalance(state.childId);
+        $("#balance-num").textContent = state.balance;
+        const today = jstToday();
+        const { data } = await db.from("point_ledger").select("points,occurred_at").eq("child_id", state.childId)
+          .gte("occurred_at", today + "T00:00:00+09:00");
+        let gain = 0;
+        (data || []).forEach((r) => { if (r.points > 0) gain += r.points; });
+        $("#balance-today").innerHTML = "きょう かくとく<br>+" + gain + " pt";
+      }
+      async function updateParentBadge() {
+        if (!state.childId) { state.pendingCount = 0; }
+        else {
+          const counts = await Promise.all([
+            db.from("today_tasks").select("id", { count: "exact", head: true }).eq("child_id", state.childId).eq("status", "承認待ち"),
+            db.from("self_study_records").select("id", { count: "exact", head: true }).eq("child_id", state.childId).eq("status", "承認待ち"),
+            db.from("mini_tests").select("id", { count: "exact", head: true }).eq("child_id", state.childId).eq("status", "承認待ち"),
+          ]);
+          state.pendingCount = counts.reduce((s, r) => s + (r.count || 0), 0);
+        }
+        const badge = $("#parent-badge");
+        badge.hidden = state.pendingCount === 0;
+        badge.textContent = state.pendingCount;
+      }
+      async function refreshAll() {
+        renderChildbar();
+        await renderBalance();
+        await updateParentBadge();
+        if (state.tab === "study") await renderStudy();
+        else if (state.tab === "calendar") await renderCalendar();
+        else await renderParent();
+      }
+      $$("nav.tabs button").forEach((b) => b.addEventListener("click", async () => {
+        state.tab = b.dataset.tab;
+        $$("nav.tabs button").forEach((x) => x.classList.toggle("active", x === b));
+        $("#tab-study").hidden = state.tab !== "study";
+        $("#tab-calendar").hidden = state.tab !== "calendar";
+        $("#tab-parent").hidden = state.tab !== "parent";
+        await refreshAll();
+      }));
+
+      /* ================= Study tab ================= */
+      function subjChip(subject) {
+        return '<span class="chip ' + (SUBJ_CLASS[subject] || "other") + '">' + esc(subject || "その他") + "</span>";
+      }
+      function nextJukuDate(subject) {
+        const juku = (state.settings && state.settings.juku_weekdays) || {};
+        const days = juku[subject] || [];
+        if (!days.length) return null;
+        const today = jstToday();
+        for (let i = 1; i <= 14; i++) {
+          const d = dateAdd(today, i);
+          if (days.includes(weekdayOf(d))) return d;
+        }
+        return null;
+      }
+      function dayBonusConfig(dateStr) {
+        const s = state.settings || {};
+        return isWeekendOrHoliday(dateStr) ? (s.weekend_bonus || {}) : (s.weekday_bonus || {});
+      }
+      function dayBonusKind(dateStr) {
+        return isWeekendOrHoliday(dateStr) ? "weekend_bonus" : "weekday_bonus";
+      }
+
+      async function renderStudy() {
+        const el = $("#tab-study");
+        if (!state.childId) {
+          el.innerHTML = '<div class="card"><div class="empty">まずは「おうちの人」タブから<br>子供を登録してください。</div></div>';
+          return;
+        }
+        const childId = state.childId;
+        const today = jstToday();
+        const [todayRes, pendingRes, poolRes, studyRes, miniRes, mockRes] = await Promise.all([
+          db.from("today_tasks").select("*").eq("child_id", childId)
+            .or("status.eq.承認済,and(date.eq." + today + ",status.eq.完了)").order("created_at"),
+          db.from("today_tasks").select("*").eq("child_id", childId).eq("status", "承認待ち").order("created_at"),
+          db.from("task_pool").select("*").eq("child_id", childId).order("deadline", { nullsFirst: false }).order("created_at"),
+          db.from("self_study_records").select("*").eq("child_id", childId).order("created_at", { ascending: false }).limit(7),
+          db.from("mini_tests").select("*").eq("child_id", childId).order("created_at", { ascending: false }).limit(7),
+          db.from("mock_exams").select("*").eq("child_id", childId).order("created_at", { ascending: false }).limit(7),
+        ]);
+        const todayTasks = todayRes.data || [];
+        const pendingTasks = pendingRes.data || [];
+        const pool = poolRes.data || [];
+        const selectedPoolIds = new Set(
+          todayTasks.concat(pendingTasks).map((t) => t.task_pool_id).filter(Boolean)
+        );
+
+        /* --- today's tasks --- */
+        let html = '<div class="card"><h2><span class="star">★</span>きょうのタスク</h2>';
+        if (!todayTasks.length) {
+          html += '<div class="empty">まだタスクがありません。<br>下の「タスクをえらぶ」から きょうやることを決めよう！</div>';
+        } else {
+          const sorted = todayTasks.slice().sort((a, b) => {
+            const sa = SUBJECTS.indexOf(a.subject), sb = SUBJECTS.indexOf(b.subject);
+            if (sa !== sb) return sa - sb;
+            return (a.status === "完了") - (b.status === "完了");
+          });
+          for (const t of sorted) {
+            const done = t.status === "完了";
+            html += '<div class="task-row' + (done ? " done" : "") + '">' + subjChip(t.subject) +
+              '<div class="task-main"><div class="task-title">' + esc(autoTitle(t)) + "</div>" +
+              '<div class="task-sub">' +
+              (t.date !== today ? fmtDate(t.date) + "のこり ／ " : "") +
+              (t.target_minutes ? "目標 " + t.target_minutes + "分" : "") +
+              (done && t.completed_at ? " ／ 完了 " + new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", hour: "2-digit", minute: "2-digit" }).format(new Date(t.completed_at)) : "") +
+              "</div></div>" +
+              (done
+                ? '<span class="status-badge done">完了 ✓</span>'
+                : '<button type="button" class="btn" data-complete="' + t.id + '">できた！</button>') +
+              "</div>";
+          }
+        }
+        html += "</div>";
+
+        /* --- pending approval --- */
+        if (pendingTasks.length) {
+          html += '<div class="card"><h2><span class="star">★</span>おうちの人の確認待ち</h2>';
+          for (const t of pendingTasks) {
+            html += '<div class="task-row">' + subjChip(t.subject) +
+              '<div class="task-main"><div class="task-title">' + esc(autoTitle(t)) + '</div></div>' +
+              '<span class="status-badge wait">確認待ち</span></div>';
+          }
+          html += "</div>";
+        }
+
+        /* --- choose from pool --- */
+        html += '<div class="card"><h2><span class="star">★</span>タスクをえらぶ</h2>' +
+          '<p class="hint">タスクプールから きょうやることを選ぶと、おうちの人の確認待ちに入ります。</p>';
+        const available = pool.filter((p) => !selectedPoolIds.has(p.id));
+        if (!pool.length) {
+          html += '<div class="empty">タスクプールが空です。<br>おうちの人にタスクを登録してもらってください。</div>';
+        } else if (!available.length) {
+          html += '<div class="empty">プールのタスクは全部 きょうの分に選ばれています。</div>';
+        } else {
+          for (const p of available) {
+            let dl = "";
+            if (p.deadline) {
+              const du = daysUntil(p.deadline);
+              dl = "期限 " + fmtDate(p.deadline) + (du <= 0 ? "（今日まで！）" : du === 1 ? "（あしたまで）" : "（あと" + du + "日）");
+            }
+            html += '<div class="task-row">' + subjChip(p.subject) +
+              '<div class="task-main"><div class="task-title">' + esc(autoTitle(p)) + "</div>" +
+              (dl || p.comment ? '<div class="task-sub">' + esc([dl, p.comment].filter(Boolean).join(" ／ ")) + "</div>" : "") +
+              '</div><button type="button" class="btn sub" data-pick="' + p.id + '">きょうやる</button></div>';
+          }
+        }
+        html += "</div>";
+
+        /* --- self study --- */
+        const s = state.settings;
+        const rateText = s.study_rate_minutes + "分 = " + s.study_rate_points + "pt";
+        html += '<div class="card"><h2><span class="star">★</span>自習室</h2>' +
+          '<p class="hint">自習した時間を記録しよう（' + rateText + "）。おうちの人が承認するとポイントになります。</p>" +
+          '<form class="grid" id="selfstudy-form"><div class="row2">' +
+          '<div class="field"><label for="ss-minutes">自習した時間</label><select id="ss-minutes">' +
+          [30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330, 360].map((m) => '<option value="' + m + '">' + m + "分</option>").join("") +
+          '</select></div>' +
+          '<div class="field"><label>もらえるポイント（目安）</label><input id="ss-preview" readonly tabindex="-1" /></div>' +
+          '</div><button type="submit" class="btn blue">記録して確認待ちに入れる</button></form>';
+        const studies = studyRes.data || [];
+        if (studies.length) {
+          html += '<div class="sect-title">最近の自習記録</div>';
+          for (const r of studies) {
+            html += '<div class="ledger-row"><span>' + fmtDate(r.date) + " ／ " + r.minutes + '分</span>' +
+              '<span class="memo">' + esc(r.status) + '</span></div>';
+          }
+        }
+        html += "</div>";
+
+        /* --- mini tests --- */
+        html += '<div class="card"><h2><span class="star">★</span>小テスト</h2>' +
+          '<p class="hint">小テストの点数を入力しよう。おうちの人が承認するとポイントになります。</p>' +
+          '<form class="grid" id="minitest-form">' +
+          '<div class="row3">' +
+          '<div class="field"><label for="mt-subject">科目</label><select id="mt-subject">' +
+          SUBJECTS.map((x) => "<option>" + x + "</option>").join("") + "</select></div>" +
+          '<div class="field"><label for="mt-score">点数</label><input id="mt-score" type="number" min="0" required inputmode="numeric" /></div>' +
+          '<div class="field"><label for="mt-max">満点</label><input id="mt-max" type="number" min="1" value="100" required inputmode="numeric" /></div>' +
+          '</div>' +
+          '<div class="field"><label for="mt-photo">写真（任意）</label><input id="mt-photo" type="file" accept="image/*" /></div>' +
+          '<button type="submit" class="btn blue">入力して確認待ちに入れる</button></form>';
+        const minis = miniRes.data || [];
+        if (minis.length) {
+          html += '<div class="sect-title">最近の小テスト</div>';
+          for (const r of minis) {
+            html += '<div class="ledger-row">' + subjChip(r.subject) + "<span>" + fmtDate(r.date) + " ／ " + r.score + " / " + r.max_score + '点</span>' +
+              '<span class="memo">' + esc(r.status) + "</span></div>";
+          }
+        }
+        html += "</div>";
+
+        /* --- mock exams --- */
+        html += '<div class="card"><h2><span class="star">★</span>模試の偏差値</h2>' +
+          '<p class="hint">模試の結果を入力しよう。おうちの人がボーナスポイントを付けます。</p>' +
+          '<form class="grid" id="mock-form">' +
+          '<div class="row2">' +
+          '<div class="field"><label for="mk-name">模試の名前</label><input id="mk-name" required placeholder="例：第3回 合格力判定テスト" /></div>' +
+          '<div class="field"><label for="mk-date">日付</label><input id="mk-date" type="date" value="' + today + '" required /></div>' +
+          '</div><div class="row2">' +
+          '<div class="field"><label for="mk-dev">偏差値</label><input id="mk-dev" type="number" step="0.1" required inputmode="decimal" /></div>' +
+          '<div class="field"><label for="mk-photo">成績表の写真 / PDF（任意）</label><input id="mk-photo" type="file" accept="image/*,application/pdf" /></div>' +
+          '</div><button type="submit" class="btn blue">記録する</button></form>';
+        const mocks = mockRes.data || [];
+        if (mocks.length) {
+          html += '<div class="sect-title">模試の記録</div>';
+          for (const r of mocks) {
+            html += '<div class="ledger-row"><span>' + esc(r.exam_name || "模試") + " ／ 偏差値 " + r.deviation + '</span>' +
+              (r.ledger_id
+                ? '<span class="amt plus">+' + r.bonus_points + " pt</span>"
+                : '<span class="memo">ボーナス待ち</span>') + "</div>";
+          }
+        }
+        html += "</div>";
+
+        /* --- Roblox play --- */
+        html += '<div class="card" id="play-card"><h2><span class="star">★</span>Roblox こうかん</h2>' +
+          '<p class="hint">1pt = ' + s.exchange_minutes_per_point + "分 あそべます。ポイントを使ってタイマーをスタート！</p>" +
+          '<div id="play-area">' + playAreaHtml() + "</div></div>";
+
+        el.innerHTML = html;
+        bindStudyEvents(el, { todayTasks, pool });
+        updateSelfStudyPreview();
+        if (state.play && state.play.childId === childId) startPlayTicker();
+      }
+
+      function selfStudyPoints(minutes) {
+        const s = state.settings;
+        const base = Math.floor(minutes / s.study_rate_minutes) * s.study_rate_points;
+        const cfg = dayBonusConfig(jstToday());
+        const bonus = cfg && cfg.points ? Number(cfg.points) : 0;
+        return { base, bonus, total: base + bonus };
+      }
+      function updateSelfStudyPreview() {
+        const sel = $("#ss-minutes"), out = $("#ss-preview");
+        if (!sel || !out) return;
+        const p = selfStudyPoints(Number(sel.value));
+        out.value = p.total + " pt" + (p.bonus ? "（基本" + p.base + "＋曜日ボーナス" + p.bonus + "）" : "");
+      }
+
+      function playAreaHtml() {
+        const s = state.settings;
+        if (state.play && state.play.childId === state.childId) {
+          let h = '<div class="timer-display" id="play-countdown">--:--</div>' +
+            '<p class="hint" style="text-align:center">あそんだポイント: ' + state.play.spent + " pt</p>";
+          if (state.play.confirmDeadline) {
+            h += '<div class="timer-alert">じかんが来たよ！ポイントが残っていたので自動で延長しました。<br>' +
+              'つづけて遊ぶなら <span id="play-confirm-left">30</span> 秒以内にボタンを押してね。押さないと追加で1pt引かれて終了します。' +
+              '<div style="margin-top:10px"><button type="button" class="btn" id="play-confirm-btn">まだあそぶ！</button></div></div>';
+          }
+          h += '<div style="text-align:center;margin-top:12px"><button type="button" class="btn gray" id="play-stop-btn">おわる</button></div>';
+          return h;
+        }
+        return '<form class="grid" id="play-form"><div class="row2">' +
+          '<div class="field"><label for="play-points">使うポイント</label><input id="play-points" type="number" min="1" value="10" required inputmode="numeric" /></div>' +
+          '<div class="field"><label>あそべる時間</label><input id="play-minutes-preview" readonly tabindex="-1" /></div>' +
+          '</div><button type="submit" class="btn">タイマースタート</button></form>' +
+          '<p class="small-note">残高: ' + state.balance + " pt ／ 1pt = " + s.exchange_minutes_per_point + "分</p>";
+      }
+
+      function bindStudyEvents(el, ctx) {
+        $$("[data-pick]", el).forEach((b) => b.addEventListener("click", async () => {
+          const p = ctx.pool.find((x) => x.id === b.dataset.pick);
+          if (!p) return;
+          b.disabled = true;
+          const { error } = await db.from("today_tasks").insert({
+            child_id: state.childId, date: jstToday(), task_pool_id: p.id,
+            title: p.title, subject: p.subject, category: p.category, detail: p.detail, status: "承認待ち",
+          });
+          if (error) { toast("エラー: " + error.message); b.disabled = false; return; }
+          toast("確認待ちに入れました");
+          await refreshAll();
+        }));
+        $$("[data-complete]", el).forEach((b) => b.addEventListener("click", () => {
+          const t = ctx.todayTasks.find((x) => x.id === b.dataset.complete);
+          if (t) openCompleteModal(t);
+        }));
+        const ssSel = $("#ss-minutes", el);
+        if (ssSel) ssSel.addEventListener("change", updateSelfStudyPreview);
+        const ssForm = $("#selfstudy-form", el);
+        if (ssForm) ssForm.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const minutes = Number($("#ss-minutes").value);
+          const { error } = await db.from("self_study_records").insert({
+            child_id: state.childId, date: jstToday(), minutes, status: "承認待ち",
+          });
+          if (error) { toast("エラー: " + error.message); return; }
+          toast("自習を記録しました（確認待ち）");
+          await refreshAll();
+        });
+        const mtForm = $("#minitest-form", el);
+        if (mtForm) mtForm.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const btn = $("button[type=submit]", mtForm);
+          btn.disabled = true;
+          let photoPath = null;
+          const file = $("#mt-photo").files[0];
+          const row = {
+            child_id: state.childId, date: jstToday(),
+            subject: $("#mt-subject").value,
+            score: Number($("#mt-score").value), max_score: Number($("#mt-max").value),
+            status: "承認待ち",
+          };
+          const { data, error } = await db.from("mini_tests").insert(row).select().single();
+          if (error) { toast("エラー: " + error.message); btn.disabled = false; return; }
+          if (file) {
+            photoPath = await uploadPhoto(file, state.childId + "/mini/" + data.id + ".jpg");
+            if (photoPath) await db.from("mini_tests").update({ photo_path: photoPath }).eq("id", data.id);
+          }
+          toast("小テストを入力しました（確認待ち）");
+          await refreshAll();
+        });
+        const mkForm = $("#mock-form", el);
+        if (mkForm) mkForm.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const btn = $("button[type=submit]", mkForm);
+          btn.disabled = true;
+          const { data, error } = await db.from("mock_exams").insert({
+            child_id: state.childId, date: $("#mk-date").value,
+            exam_name: $("#mk-name").value.trim(), deviation: Number($("#mk-dev").value),
+          }).select().single();
+          if (error) { toast("エラー: " + error.message); btn.disabled = false; return; }
+          const file = $("#mk-photo").files[0];
+          if (file) {
+            const ext = file.type === "application/pdf" ? ".pdf" : ".jpg";
+            const p = await uploadPhoto(file, state.childId + "/mock/" + data.id + ext);
+            if (p) await db.from("mock_exams").update({ source_path: p }).eq("id", data.id);
+          }
+          toast("模試を記録しました");
+          await refreshAll();
+        });
+        const playForm = $("#play-form", el);
+        if (playForm) {
+          const ptsInput = $("#play-points", playForm);
+          const prev = $("#play-minutes-preview", playForm);
+          const upd = () => { prev.value = (Number(ptsInput.value) || 0) * state.settings.exchange_minutes_per_point + "分"; };
+          ptsInput.addEventListener("input", upd);
+          upd();
+          playForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const pts = Number(ptsInput.value);
+            if (!pts || pts < 1) return;
+            if (pts > state.balance) { toast("ポイントが足りません"); return; }
+            await startPlay(pts);
+          });
+        }
+        const stopBtn = $("#play-stop-btn", el);
+        if (stopBtn) stopBtn.addEventListener("click", () => endPlay("おつかれさま！"));
+        const confBtn = $("#play-confirm-btn", el);
+        if (confBtn) confBtn.addEventListener("click", confirmPlayContinue);
+      }
+
+      /* ---- task completion ---- */
+      function openCompleteModal(task) {
+        openModal(
+          "<h3>「" + esc(autoTitle(task)) + "」できた！</h3>" +
+          '<form class="grid" id="complete-form">' +
+          '<div class="row2">' +
+          '<div class="field"><label for="cm-target">目標タイム（分）</label><input id="cm-target" type="number" min="0" inputmode="numeric" value="' + (task.target_minutes || "") + '" placeholder="例:30" /></div>' +
+          '<div class="field"><label for="cm-actual">かかった時間（分）</label><input id="cm-actual" type="number" min="0" inputmode="numeric" placeholder="例:25" /></div>' +
+          "</div>" +
+          '<div class="field"><label for="cm-photo">ノートの写真（任意）</label><input id="cm-photo" type="file" accept="image/*" /></div>' +
+          '<p class="small-note">目標より早く終わるとスピードボーナス、時刻までの完了で曜日ボーナスが付くことがあります。</p>' +
+          '<button type="submit" class="btn">完了にする</button>' +
+          '<button type="button" class="btn gray" id="cm-cancel">やめる</button>' +
+          "</form>"
+        );
+        $("#cm-cancel").addEventListener("click", closeModal);
+        $("#complete-form").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const btn = $("button[type=submit]", e.target);
+          btn.disabled = true;
+          await completeTask(task, {
+            target: Number($("#cm-target").value) || null,
+            actual: Number($("#cm-actual").value) || null,
+            file: $("#cm-photo").files[0] || null,
+          });
+          closeModal();
+          await sweepBonusesAndPhotos();
+          await refreshAll();
+        });
+      }
+
+      async function completeTask(task, opts) {
+        const nowIso = new Date().toISOString();
+        let photoPath = task.photo_path || null;
+        if (opts.file) {
+          photoPath = await uploadPhoto(opts.file, state.childId + "/tasks/" + task.id + ".jpg") || photoPath;
+        }
+        const { error } = await db.from("today_tasks").update({
+          status: "完了", completed_at: nowIso,
+          target_minutes: opts.target, photo_path: photoPath,
+        }).eq("id", task.id);
+        if (error) { toast("エラー: " + error.message); return; }
+
+        let gained = 0;
+        /* weekday / weekend bonus by completion time (JST) */
+        const cfg = dayBonusConfig(task.date);
+        const pts = cfg && cfg.points ? Number(cfg.points) : 0;
+        if (pts > 0) {
+          const deadline = cfg.deadline_time || "";
+          if (!deadline || jstTimeNow() <= deadline) {
+            const entry = await addLedger(state.childId, dayBonusKind(task.date), pts,
+              autoTitle(task), "today_tasks", task.id);
+            if (entry) gained += pts;
+          }
+        }
+        /* speed bonus tiers */
+        const tiers = (state.settings && state.settings.speed_bonus_tiers) || [];
+        if (opts.target && opts.actual && tiers.length) {
+          const ratio = (opts.actual / opts.target) * 100;
+          let best = 0;
+          tiers.forEach((t) => {
+            if (ratio <= Number(t.percent) && Number(t.points) > best) best = Number(t.points);
+          });
+          if (best > 0) {
+            const entry = await addLedger(state.childId, "task", best,
+              "スピードボーナス: " + autoTitle(task) + "（目標" + opts.target + "分→" + opts.actual + "分）",
+              "today_tasks", task.id);
+            if (entry) gained += best;
+          }
+        }
+        toast(gained > 0 ? "完了！ +" + gained + "pt ゲット" : "完了しました！");
+      }
+    </script>
+    <script>
+      "use strict";
+      /* ================= Play timer ================= */
+      async function startPlay(points) {
+        const childId = state.childId;
+        const entry = await addLedger(childId, "exchange", -points, "Robloxこうかん", "play_sessions", null);
+        if (!entry) { toast("エラーが発生しました"); return; }
+        const { data: session } = await db.from("play_sessions").insert({
+          child_id: childId, started_at: new Date().toISOString(), points_spent: points, ledger_id: entry.id,
+        }).select().single();
+        const rate = state.settings.exchange_minutes_per_point || 1;
+        state.play = {
+          childId, sessionId: session ? session.id : null, spent: points,
+          endsAt: Date.now() + points * rate * 60 * 1000,
+          confirmDeadline: 0, timerId: null,
+        };
+        toast("タイマースタート！");
+        await refreshAll();
+      }
+      function startPlayTicker() {
+        if (!state.play) return;
+        if (state.play.timerId) clearInterval(state.play.timerId);
+        state.play.timerId = setInterval(playTick, 500);
+        playTick();
+      }
+      function stopPlayTimer(clearState) {
+        if (state.play && state.play.timerId) clearInterval(state.play.timerId);
+        if (clearState !== false) state.play = null;
+      }
+      async function playTick() {
+        const p = state.play;
+        if (!p) return;
+        const disp = $("#play-countdown");
+        if (p.confirmDeadline) {
+          const left = Math.ceil((p.confirmDeadline - Date.now()) / 1000);
+          const lbl = $("#play-confirm-left");
+          if (lbl) lbl.textContent = Math.max(0, left);
+          if (disp) disp.textContent = "0:00";
+          if (left <= 0) {
+            /* not confirmed within 30s: extra 1pt penalty, session ends */
+            const bal = await fetchBalance(p.childId);
+            if (bal >= 1) {
+              await addLedger(p.childId, "exchange", -1, "Robloxタイマー: 確認なしペナルティ", "play_sessions", p.sessionId);
+            }
+            await endPlay("30秒以内にボタンが押されなかったので終了しました");
+          }
+          return;
+        }
+        const remain = p.endsAt - Date.now();
+        if (disp) {
+          const sec = Math.max(0, Math.ceil(remain / 1000));
+          disp.textContent = Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+        }
+        if (remain <= 0) {
+          const bal = await fetchBalance(p.childId);
+          if (bal >= 1) {
+            /* auto-extend by 1pt, require confirmation within 30s */
+            await addLedger(p.childId, "exchange", -1, "Robloxタイマー: 自動延長", "play_sessions", p.sessionId);
+            p.spent += 1;
+            if (p.sessionId) {
+              await db.from("play_sessions").update({ points_spent: p.spent }).eq("id", p.sessionId);
+            }
+            const rate = (state.settings && state.settings.exchange_minutes_per_point) || 1;
+            p.endsAt = Date.now() + rate * 60 * 1000;
+            p.confirmDeadline = Date.now() + 30 * 1000;
+            await renderBalance();
+            const area = $("#play-area");
+            if (area) { area.innerHTML = playAreaHtml(); bindPlayButtons(); }
+            toast("自動延長しました。ボタンを押してね！");
+          } else {
+            await endPlay("ポイントがなくなりました。おつかれさま！");
+          }
+        }
+      }
+      function bindPlayButtons() {
+        const stopBtn = $("#play-stop-btn");
+        if (stopBtn) stopBtn.addEventListener("click", () => endPlay("おつかれさま！"));
+        const confBtn = $("#play-confirm-btn");
+        if (confBtn) confBtn.addEventListener("click", confirmPlayContinue);
+      }
+      function confirmPlayContinue() {
+        if (!state.play) return;
+        state.play.confirmDeadline = 0;
+        const area = $("#play-area");
+        if (area) { area.innerHTML = playAreaHtml(); bindPlayButtons(); startPlayTicker(); }
+        toast("つづけて あそぼう！");
+      }
+      async function endPlay(msg) {
+        const p = state.play;
+        if (p && p.sessionId) {
+          await db.from("play_sessions").update({ ended_at: new Date().toISOString() }).eq("id", p.sessionId);
+        }
+        stopPlayTimer(true);
+        if (msg) toast(msg);
+        await refreshAll();
+      }
+
+      /* ================= Calendar tab ================= */
+      async function renderCalendar() {
+        const el = $("#tab-calendar");
+        if (!state.childId) {
+          el.innerHTML = '<div class="card"><div class="empty">子供が登録されていません。</div></div>';
+          return;
+        }
+        const today = jstToday();
+        if (!state.calCursor) state.calCursor = today.slice(0, 7);
+        if (!state.calSelected) state.calSelected = today;
+        const ym = state.calCursor;
+        const first = ym + "-01";
+        const last = dateAdd(first, 32).slice(0, 7) + "-01";
+        const { data } = await db.from("point_ledger").select("points,occurred_at")
+          .eq("child_id", state.childId)
+          .gte("occurred_at", first + "T00:00:00+09:00")
+          .lt("occurred_at", last + "T00:00:00+09:00");
+        const perDay = {};
+        (data || []).forEach((r) => {
+          const d = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(r.occurred_at));
+          perDay[d] = perDay[d] || { gain: 0, spend: 0 };
+          if (r.points > 0) perDay[d].gain += r.points; else perDay[d].spend += -r.points;
+        });
+        const [yy, mm] = ym.split("-").map(Number);
+        const daysInMonth = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
+        const firstDow = weekdayOf(first);
+        let html = '<div class="card"><div class="cal-head">' +
+          '<button type="button" class="btn gray small" id="cal-prev">← 前</button>' +
+          '<span class="ym">' + yy + "年" + mm + "月</span>" +
+          '<button type="button" class="btn gray small" id="cal-next">次 →</button></div>' +
+          '<div class="cal-grid">' +
+          WEEKDAYS.map((w) => '<div class="cal-dow">' + w + "</div>").join("");
+        for (let i = 0; i < firstDow; i++) html += "<div></div>";
+        for (let d = 1; d <= daysInMonth; d++) {
+          const ds = ym + "-" + String(d).padStart(2, "0");
+          const pd = perDay[ds];
+          html += '<button type="button" class="cal-cell' + (ds === today ? " today" : "") + (ds === state.calSelected ? " sel" : "") + '" data-day="' + ds + '">' +
+            '<span class="d">' + d + "</span>" +
+            (pd && pd.gain ? '<span class="gain">+' + pd.gain + "</span>" : "") +
+            (pd && pd.spend ? '<span class="spend">−' + pd.spend + "</span>" : "") +
+            "</button>";
+        }
+        html += "</div>";
+        html += '<div class="sect-title">' + fmtDate(state.calSelected) + " の記録</div><div id=\"cal-detail\">読み込み中…</div>";
+        html += "</div>";
+        el.innerHTML = html;
+        $("#cal-prev").addEventListener("click", () => {
+          const d = new Date(first + "T12:00:00Z");
+          d.setUTCMonth(d.getUTCMonth() - 1);
+          state.calCursor = d.toISOString().slice(0, 7);
+          renderCalendar();
+        });
+        $("#cal-next").addEventListener("click", () => {
+          const d = new Date(first + "T12:00:00Z");
+          d.setUTCMonth(d.getUTCMonth() + 1);
+          state.calCursor = d.toISOString().slice(0, 7);
+          renderCalendar();
+        });
+        $$(".cal-cell", el).forEach((c) => c.addEventListener("click", () => {
+          state.calSelected = c.dataset.day;
+          renderCalendar();
+        }));
+        /* day detail */
+        const sel = state.calSelected;
+        const { data: rows } = await db.from("point_ledger").select("*").eq("child_id", state.childId)
+          .gte("occurred_at", sel + "T00:00:00+09:00")
+          .lt("occurred_at", dateAdd(sel, 1) + "T00:00:00+09:00")
+          .order("occurred_at");
+        const detail = $("#cal-detail");
+        if (detail) {
+          if (!rows || !rows.length) {
+            detail.innerHTML = '<div class="empty">この日の記録はありません。</div>';
+          } else {
+            detail.innerHTML = rows.map((r) => {
+              const memo = /^subject:|^day:/.test(r.memo || "")
+                ? (r.kind === "bonus_subject" ? "教科コンプリートボーナス" : "1日コンプリートボーナス")
+                : (r.memo || kindLabel(r.kind));
+              return '<div class="ledger-row"><span>' + esc(memo) + '</span>' +
+                '<span class="amt ' + (r.points > 0 ? "plus" : "minus") + '">' + (r.points > 0 ? "+" : "−") + Math.abs(r.points) + " pt</span></div>";
+            }).join("");
+          }
+        }
+      }
+      function kindLabel(kind) {
+        return {
+          task: "タスク", self_study: "自習", mini_test: "小テスト", mock_exam: "模試",
+          bonus_subject: "教科コンプリート", bonus_day: "1日コンプリート", handwriting: "字の丁寧さ",
+          weekday_bonus: "平日ボーナス", weekend_bonus: "土日祝ボーナス", exchange: "Robloxこうかん", adjust: "調整",
+        }[kind] || kind;
+      }
+    </script>
+    <script>
+      "use strict";
+      /* ================= Parent tab ================= */
+      async function renderParent() {
+        const el = $("#tab-parent");
+        if (state.pinHash === null) await loadPinHash();
+        if (!state.parentUnlocked) {
+          if (!state.pinHash) {
+            el.innerHTML = '<div class="card"><h2><span class="star">★</span>おうちの人エリア</h2>' +
+              '<p class="hint">最初に家族共通のPIN（4桁）を決めてください。承認や設定の変更に使います。</p>' +
+              '<form class="grid" id="pin-set-form">' +
+              '<div class="field"><label for="pin-new">新しいPIN（4桁）</label><input class="pin-input" id="pin-new" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="new-password" required /></div>' +
+              '<div class="field"><label for="pin-new2">もう一度入力</label><input class="pin-input" id="pin-new2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="new-password" required /></div>' +
+              '<button type="submit" class="btn">PINを設定する</button></form></div>';
+            $("#pin-set-form").addEventListener("submit", async (e) => {
+              e.preventDefault();
+              const a = $("#pin-new").value, b = $("#pin-new2").value;
+              if (!/^\d{4}$/.test(a)) { toast("PINは4桁の数字にしてください"); return; }
+              if (a !== b) { toast("PINが一致しません"); return; }
+              const hash = await sha256(a);
+              const { error } = await db.from("app_settings").upsert({ key: "parent_pin", value: { hash } });
+              if (error) { toast("エラー: " + error.message); return; }
+              state.pinHash = hash;
+              state.parentUnlocked = true;
+              toast("PINを設定しました");
+              await renderParent();
+            });
+          } else {
+            el.innerHTML = '<div class="card"><h2><span class="star">★</span>おうちの人エリア</h2>' +
+              '<p class="hint">家族共通PINを入力してください。</p>' +
+              '<form class="grid" id="pin-form">' +
+              '<input class="pin-input" id="pin-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" required aria-label="PIN" />' +
+              '<button type="submit" class="btn">開く</button></form></div>';
+            $("#pin-input").focus();
+            $("#pin-form").addEventListener("submit", async (e) => {
+              e.preventDefault();
+              const hash = await sha256($("#pin-input").value);
+              if (hash === state.pinHash) {
+                state.parentUnlocked = true;
+                await renderParent();
+              } else {
+                toast("PINが違います");
+              }
+            });
+          }
+          return;
+        }
+
+        if (!state.childId) {
+          el.innerHTML = childrenCardHtml() + pinChangeHtml();
+          bindChildrenCard(el);
+          bindPinChange(el);
+          return;
+        }
+
+        const childId = state.childId;
+        const [pendRes, ssRes, mtRes, mockRes, poolRes] = await Promise.all([
+          db.from("today_tasks").select("*").eq("child_id", childId).eq("status", "承認待ち").order("created_at"),
+          db.from("self_study_records").select("*").eq("child_id", childId).eq("status", "承認待ち").order("created_at"),
+          db.from("mini_tests").select("*").eq("child_id", childId).eq("status", "承認待ち").order("created_at"),
+          db.from("mock_exams").select("*").eq("child_id", childId).is("ledger_id", null).order("created_at", { ascending: false }),
+          db.from("task_pool").select("*").eq("child_id", childId).order("deadline", { nullsFirst: false }).order("created_at"),
+        ]);
+        const pend = pendRes.data || [], sss = ssRes.data || [], mts = mtRes.data || [], mocks = mockRes.data || [], pool = poolRes.data || [];
+
+        let html = "";
+
+        /* ---- approvals ---- */
+        html += '<div class="card"><h2><span class="star">★</span>承認まち</h2>';
+        if (!pend.length && !sss.length && !mts.length) {
+          html += '<div class="empty">承認待ちはありません。</div>';
+        }
+        if (pend.length) {
+          html += '<div class="sect-title">今日のタスクの選択（' + pend.length + '件）</div>' +
+            '<form id="approve-tasks-form">';
+          for (const t of pend) {
+            html += '<div class="check-row"><label><input type="checkbox" name="approve-task" value="' + t.id + '" checked />' +
+              subjChip(t.subject) + "<span><b>" + esc(autoTitle(t)) + "</b></span></label>" +
+              '<button type="button" class="btn danger small" data-reject-task="' + t.id + '">却下</button></div>';
+          }
+          html += '<div style="margin-top:12px"><button type="submit" class="btn">チェックした分を承認</button></div></form>';
+        }
+        if (sss.length) {
+          html += '<div class="sect-title">自習の承認</div>';
+          for (const r of sss) {
+            const p = selfStudyPointsFor(r);
+            html += '<div class="task-row"><div class="task-main"><div class="task-title">' + fmtDate(r.date) + " ／ 自習 " + r.minutes + "分</div>" +
+              '<div class="task-sub">基本 ' + p.base + "pt" + (p.bonus ? " ＋ 曜日ボーナス " + p.bonus + "pt" : "") + " = " + p.total + 'pt</div></div>' +
+              '<button type="button" class="btn small" data-approve-ss="' + r.id + '">承認</button>' +
+              '<button type="button" class="btn danger small" data-reject-ss="' + r.id + '">却下</button></div>';
+          }
+        }
+        if (mts.length) {
+          html += '<div class="sect-title">小テストの承認</div>';
+          for (const r of mts) {
+            const def = r.max_score > 0 ? Math.round((r.score / r.max_score) * 10) : 0;
+            html += '<div class="task-row">' + subjChip(r.subject) +
+              (r.photo_path ? '<span data-mt-photo="' + r.id + '"></span>' : "") +
+              '<div class="task-main"><div class="task-title">' + fmtDate(r.date) + " ／ " + r.score + " / " + r.max_score + '点</div>' +
+              '<div class="task-sub">付与ポイント（変更可）</div></div>' +
+              '<input type="number" id="mt-points-' + r.id + '" value="' + def + '" min="0" style="width:76px;border:2px solid var(--line);border-radius:10px;padding:6px 8px" inputmode="numeric" aria-label="付与ポイント" />' +
+              '<button type="button" class="btn small" data-approve-mt="' + r.id + '">承認</button>' +
+              '<button type="button" class="btn danger small" data-reject-mt="' + r.id + '">却下</button></div>';
+          }
+        }
+        html += "</div>";
+
+        /* ---- mock exam bonus ---- */
+        if (mocks.length) {
+          html += '<div class="card"><h2><span class="star">★</span>模試のボーナス</h2>' +
+            '<p class="hint">偏差値を見て、ボーナスポイントを付けてください。</p>';
+          for (const r of mocks) {
+            html += '<div class="task-row"><div class="task-main"><div class="task-title">' + esc(r.exam_name || "模試") + "</div>" +
+              '<div class="task-sub">' + fmtDate(r.date) + " ／ 偏差値 " + r.deviation + '</div></div>' +
+              '<input type="number" id="mk-points-' + r.id + '" value="10" min="0" style="width:76px;border:2px solid var(--line);border-radius:10px;padding:6px 8px" inputmode="numeric" aria-label="ボーナスポイント" />' +
+              '<button type="button" class="btn small" data-grant-mk="' + r.id + '">付与</button></div>';
+          }
+          html += "</div>";
+        }
+
+        /* ---- task pool registration ---- */
+        html += '<div class="card"><h2><span class="star">★</span>タスクを登録</h2>' +
+          '<form class="grid" id="pool-form">' +
+          '<div class="row2">' +
+          '<div class="field"><label for="pf-subject">科目</label><select id="pf-subject">' +
+          SUBJECTS.map((x) => "<option>" + x + "</option>").join("") + "</select></div>" +
+          '<div class="field"><label for="pf-category">区分</label><select id="pf-category"></select></div>' +
+          "</div>" +
+          '<div class="field" id="pf-round-wrap" hidden><label for="pf-round">第○回</label><input id="pf-round" type="number" min="1" inputmode="numeric" placeholder="例:12" /></div>' +
+          '<div class="field" id="pf-detail-wrap"><label for="pf-detail">内容（ページ範囲など）</label><input id="pf-detail" placeholder="例:p.24〜31" /></div>' +
+          '<div class="field"><label for="pf-title">タイトル（空欄なら自動）</label><input id="pf-title" placeholder="例:算数 計算 第12回" /></div>' +
+          '<div class="row2">' +
+          '<div class="field"><label for="pf-deadline">期限（空欄なら次の塾の日）</label><input id="pf-deadline" type="date" /></div>' +
+          '<div class="field"><label for="pf-comment">コメント</label><input id="pf-comment" /></div>' +
+          "</div>" +
+          '<button type="submit" class="btn">タスクプールに登録</button></form>' +
+          '<div class="sect-title">タスクプール（' + pool.length + '件）</div>';
+        if (!pool.length) {
+          html += '<div class="empty">まだタスクが登録されていません。</div>';
+        } else {
+          for (const p of pool) {
+            html += '<div class="task-row">' + subjChip(p.subject) +
+              '<div class="task-main"><div class="task-title">' + esc(autoTitle(p)) + "</div>" +
+              '<div class="task-sub">' + esc([p.deadline ? "期限 " + fmtDate(p.deadline) : "", p.comment || ""].filter(Boolean).join(" ／ ")) + "</div></div>" +
+              '<button type="button" class="btn danger small" data-del-pool="' + p.id + '">削除</button></div>';
+          }
+        }
+        html += "</div>";
+
+        /* ---- point adjust ---- */
+        html += '<div class="card"><h2><span class="star">★</span>ポイント調整</h2>' +
+          '<form class="grid" id="adjust-form"><div class="row2">' +
+          '<div class="field"><label for="adj-points">ポイント（−も可）</label><input id="adj-points" type="number" required inputmode="numeric" /></div>' +
+          '<div class="field"><label for="adj-memo">メモ</label><input id="adj-memo" placeholder="例:お手伝いボーナス" /></div>' +
+          '</div><button type="submit" class="btn sub">記録する</button></form></div>';
+
+        html += childrenCardHtml();
+        html += settingsHtml();
+        html += pinChangeHtml();
+
+        el.innerHTML = html;
+        bindParentEvents(el, { pend, sss, mts, mocks, pool });
+        bindChildrenCard(el);
+        bindSettings(el);
+        bindPinChange(el);
+        /* fill mini-test photo thumbnails */
+        mts.filter((r) => r.photo_path).forEach(async (r) => {
+          const url = await signedUrl(r.photo_path);
+          const slot = document.querySelector('[data-mt-photo="' + r.id + '"]');
+          if (url && slot) slot.innerHTML = '<img class="photo-thumb" src="' + esc(url) + '" alt="小テストの写真" />';
+        });
+      }
+
+      function selfStudyPointsFor(record) {
+        const s = state.settings;
+        const base = Math.floor(record.minutes / s.study_rate_minutes) * s.study_rate_points;
+        const cfg = dayBonusConfig(record.date);
+        const bonus = cfg && cfg.points ? Number(cfg.points) : 0;
+        return { base, bonus, total: base + bonus };
+      }
+
+      function bindParentEvents(el, ctx) {
+        const form = $("#approve-tasks-form", el);
+        if (form) form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const ids = $$('input[name="approve-task"]:checked', form).map((i) => i.value);
+          if (!ids.length) { toast("チェックがありません"); return; }
+          const { error } = await db.from("today_tasks")
+            .update({ status: "承認済", approved_at: new Date().toISOString() }).in("id", ids);
+          if (error) { toast("エラー: " + error.message); return; }
+          toast(ids.length + "件を承認しました");
+          await refreshAll();
+        });
+        $$("[data-reject-task]", el).forEach((b) => b.addEventListener("click", async () => {
+          await db.from("today_tasks").update({ status: "却下" }).eq("id", b.dataset.rejectTask);
+          toast("却下しました");
+          await refreshAll();
+        }));
+        $$("[data-approve-ss]", el).forEach((b) => b.addEventListener("click", async () => {
+          const r = ctx.sss.find((x) => x.id === b.dataset.approveSs);
+          if (!r) return;
+          const p = selfStudyPointsFor(r);
+          const entry = await addLedger(state.childId, "self_study", p.total,
+            "自習 " + r.minutes + "分（" + fmtDate(r.date) + "）", "self_study_records", r.id);
+          if (!entry) { toast("エラーが発生しました"); return; }
+          await db.from("self_study_records").update({ status: "承認", ledger_id: entry.id }).eq("id", r.id);
+          toast("自習を承認しました（+" + p.total + "pt）");
+          await refreshAll();
+        }));
+        $$("[data-reject-ss]", el).forEach((b) => b.addEventListener("click", async () => {
+          await db.from("self_study_records").update({ status: "却下" }).eq("id", b.dataset.rejectSs);
+          toast("却下しました");
+          await refreshAll();
+        }));
+        $$("[data-approve-mt]", el).forEach((b) => b.addEventListener("click", async () => {
+          const r = ctx.mts.find((x) => x.id === b.dataset.approveMt);
+          if (!r) return;
+          const pts = Number(($("#mt-points-" + r.id) || {}).value) || 0;
+          const entry = await addLedger(state.childId, "mini_test", pts,
+            "小テスト " + (r.subject || "") + " " + r.score + "/" + r.max_score + "点", "mini_tests", r.id);
+          if (!entry) { toast("エラーが発生しました"); return; }
+          await db.from("mini_tests").update({ status: "承認", ledger_id: entry.id }).eq("id", r.id);
+          toast("小テストを承認しました（+" + pts + "pt）");
+          await refreshAll();
+        }));
+        $$("[data-reject-mt]", el).forEach((b) => b.addEventListener("click", async () => {
+          await db.from("mini_tests").update({ status: "却下" }).eq("id", b.dataset.rejectMt);
+          toast("却下しました");
+          await refreshAll();
+        }));
+        $$("[data-grant-mk]", el).forEach((b) => b.addEventListener("click", async () => {
+          const r = ctx.mocks.find((x) => x.id === b.dataset.grantMk);
+          if (!r) return;
+          const pts = Number(($("#mk-points-" + r.id) || {}).value) || 0;
+          const entry = await addLedger(state.childId, "mock_exam", pts,
+            "模試 " + (r.exam_name || "") + " 偏差値" + r.deviation, "mock_exams", r.id);
+          if (!entry) { toast("エラーが発生しました"); return; }
+          await db.from("mock_exams").update({ bonus_points: pts, ledger_id: entry.id }).eq("id", r.id);
+          toast("ボーナスを付けました（+" + pts + "pt）");
+          await refreshAll();
+        }));
+
+        /* pool form */
+        const pfSubject = $("#pf-subject", el), pfCategory = $("#pf-category", el);
+        function syncCategory() {
+          const cats = CATEGORIES[pfSubject.value] || ["その他"];
+          pfCategory.innerHTML = cats.map((c) => "<option>" + c + "</option>").join("");
+          syncDetailMode();
+        }
+        function syncDetailMode() {
+          const isRound = pfCategory.value === "総問" || pfCategory.value === "計算";
+          $("#pf-round-wrap").hidden = !isRound;
+          $("#pf-detail-wrap").hidden = isRound;
+        }
+        pfSubject.addEventListener("change", syncCategory);
+        pfCategory.addEventListener("change", syncDetailMode);
+        syncCategory();
+        $("#pool-form", el).addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const isRound = pfCategory.value === "総問" || pfCategory.value === "計算";
+          const detail = isRound
+            ? ($("#pf-round").value ? "第" + $("#pf-round").value + "回" : "")
+            : $("#pf-detail").value.trim();
+          let deadline = $("#pf-deadline").value || null;
+          if (!deadline) deadline = nextJukuDate(pfSubject.value);
+          const { error } = await db.from("task_pool").insert({
+            child_id: state.childId, subject: pfSubject.value, category: pfCategory.value,
+            title: $("#pf-title").value.trim() || null, detail: detail || null,
+            deadline, comment: $("#pf-comment").value.trim() || null,
+          });
+          if (error) { toast("エラー: " + error.message); return; }
+          toast("タスクを登録しました");
+          await refreshAll();
+        });
+        $$("[data-del-pool]", el).forEach((b) => b.addEventListener("click", async () => {
+          const p = ctx.pool.find((x) => x.id === b.dataset.delPool);
+          openConfirm("「" + autoTitle(p || {}) + "」をタスクプールから削除しますか？", async () => {
+            await db.from("task_pool").delete().eq("id", b.dataset.delPool);
+            toast("削除しました");
+            await refreshAll();
+          });
+        }));
+
+        /* adjust form */
+        $("#adjust-form", el).addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const pts = Number($("#adj-points").value);
+          if (!pts) return;
+          await addLedger(state.childId, "adjust", pts, $("#adj-memo").value.trim() || "ポイント調整", null, null);
+          toast("記録しました");
+          await refreshAll();
+        });
+      }
+
+      function openConfirm(message, onYes) {
+        openModal("<h3>確認</h3><p>" + esc(message) + '</p>' +
+          '<div style="display:flex;gap:10px;margin-top:16px">' +
+          '<button type="button" class="btn danger" id="cf-yes">削除する</button>' +
+          '<button type="button" class="btn gray" id="cf-no">やめる</button></div>');
+        $("#cf-no").addEventListener("click", closeModal);
+        $("#cf-yes").addEventListener("click", async () => { closeModal(); await onYes(); });
+      }
+
+      /* ---- children management ---- */
+      function childrenCardHtml() {
+        let h = '<div class="card"><h2><span class="star">★</span>子供の管理</h2>';
+        for (const c of state.children) {
+          h += '<div class="task-row"><span class="avatar" style="background:' + esc(childColor(c)) + '">' + esc((c.name || "?").slice(0, 1)) + "</span>" +
+            '<div class="task-main"><div class="task-title">' + esc(c.name) + "</div></div>" +
+            '<button type="button" class="btn gray small" data-rename-child="' + c.id + '">名前変更</button>' +
+            '<button type="button" class="btn danger small" data-del-child="' + c.id + '">削除</button></div>';
+        }
+        h += '<form class="grid" id="child-add-form" style="margin-top:14px">' +
+          '<div class="field"><label for="nc-name">新しい子供の名前</label><input id="nc-name" required /></div>' +
+          '<div class="field"><label>テーマカラー</label><div class="color-picker">' +
+          CHILD_COLORS.map((col, i) => '<label style="background:' + col + '"><input type="radio" name="nc-color" value="' + col + '"' + (i === 0 ? " checked" : "") + " /></label>").join("") +
+          '</div></div><button type="submit" class="btn">子供を追加</button></form></div>';
+        return h;
+      }
+      function bindChildrenCard(el) {
+        const form = $("#child-add-form", el);
+        if (form) form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const name = $("#nc-name").value.trim();
+          if (!name) return;
+          const color = ($('input[name="nc-color"]:checked', form) || {}).value || CHILD_COLORS[0];
+          const { data, error } = await db.from("children").insert({
+            name, theme: { color }, sort_order: state.children.length,
+          }).select().single();
+          if (error) { toast("エラー: " + error.message); return; }
+          await db.from("child_settings").insert({ child_id: data.id });
+          state.childId = data.id;
+          await loadChildren();
+          toast(name + " を追加しました");
+          await refreshAll();
+        });
+        $$("[data-rename-child]", el).forEach((b) => b.addEventListener("click", () => {
+          const c = state.children.find((x) => x.id === b.dataset.renameChild);
+          if (!c) return;
+          openModal("<h3>名前変更</h3><form class=\"grid\" id=\"rename-form\">" +
+            '<div class="field"><label for="rn-name">名前</label><input id="rn-name" value="' + esc(c.name) + '" required /></div>' +
+            '<div class="field"><label>テーマカラー</label><div class="color-picker">' +
+            CHILD_COLORS.map((col) => '<label style="background:' + col + '"><input type="radio" name="rn-color" value="' + col + '"' + (childColor(c) === col ? " checked" : "") + " /></label>").join("") +
+            '</div></div><button type="submit" class="btn">保存する</button></form>');
+          $("#rename-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const color = ($('input[name="rn-color"]:checked', e.target) || {}).value || childColor(c);
+            await db.from("children").update({ name: $("#rn-name").value.trim(), theme: { color } }).eq("id", c.id);
+            closeModal();
+            await loadChildren();
+            await refreshAll();
+            toast("変更しました");
+          });
+        }));
+        $$("[data-del-child]", el).forEach((b) => b.addEventListener("click", () => {
+          const c = state.children.find((x) => x.id === b.dataset.delChild);
+          if (!c) return;
+          openConfirm(c.name + " を削除しますか？ポイントや記録もすべて消えます。", async () => {
+            await db.from("children").delete().eq("id", c.id);
+            if (state.childId === c.id) state.childId = null;
+            await loadChildren();
+            await refreshAll();
+            toast("削除しました");
+          });
+        }));
+      }
+
+      /* ---- settings ---- */
+      function settingsHtml() {
+        const s = state.settings;
+        const tiers = s.speed_bonus_tiers || [];
+        const wd = s.weekday_bonus || {}, we = s.weekend_bonus || {};
+        const juku = s.juku_weekdays || {};
+        let h = '<div class="card"><h2><span class="star">★</span>設定（' + esc((currentChild() || {}).name || "") + '）</h2>' +
+          '<form class="grid" id="settings-form">' +
+          '<div class="sect-title">自習レート</div><div class="row2">' +
+          '<div class="field"><label for="set-rate-min">何分で</label><input id="set-rate-min" type="number" min="1" value="' + s.study_rate_minutes + '" /></div>' +
+          '<div class="field"><label for="set-rate-pts">何ポイント</label><input id="set-rate-pts" type="number" min="0" value="' + s.study_rate_points + '" /></div></div>' +
+          '<div class="sect-title">コンプリートボーナス（0で無効）</div><div class="row2">' +
+          '<div class="field"><label for="set-subj-bonus">教科コンプリート pt</label><input id="set-subj-bonus" type="number" min="0" value="' + s.subject_complete_bonus + '" /></div>' +
+          '<div class="field"><label for="set-day-bonus">1日コンプリート pt（翌日付与）</label><input id="set-day-bonus" type="number" min="0" value="' + s.day_complete_bonus + '" /></div></div>' +
+          '<div class="sect-title">曜日ボーナス（タスク完了ごと）</div><div class="row2">' +
+          '<div class="field"><label for="set-wd-pts">平日 +pt</label><input id="set-wd-pts" type="number" min="0" value="' + (wd.points || 0) + '" /></div>' +
+          '<div class="field"><label for="set-wd-time">平日 締切時刻</label><input id="set-wd-time" type="time" value="' + esc(wd.deadline_time || "") + '" /></div>' +
+          '<div class="field"><label for="set-we-pts">土日祝 +pt</label><input id="set-we-pts" type="number" min="0" value="' + (we.points || 0) + '" /></div>' +
+          '<div class="field"><label for="set-we-time">土日祝 締切時刻</label><input id="set-we-time" type="time" value="' + esc(we.deadline_time || "") + '" /></div></div>' +
+          '<div class="sect-title">スピードボーナス（目標タイム比・最大5段）</div>';
+        for (let i = 0; i < 5; i++) {
+          const t = tiers[i] || {};
+          h += '<div class="row2">' +
+            '<div class="field"><label for="tier-pct-' + i + '">段' + (i + 1) + ": 目標の何%以内</label>" + '<input id="tier-pct-' + i + '" type="number" min="1" max="100" value="' + (t.percent || "") + '" placeholder="例:80" /></div>' +
+            '<div class="field"><label for="tier-pts-' + i + '">+pt</label><input id="tier-pts-' + i + '" type="number" min="0" value="' + (t.points || "") + '" placeholder="例:5" /></div></div>';
+        }
+        h += '<div class="sect-title">塾の曜日（期限の自動設定に使用）</div>';
+        for (const subj of ["国語", "算数", "理科"]) {
+          const days = juku[subj] || [];
+          h += '<div class="field"><label>' + subj + '</label><div class="weekday-picker" data-juku="' + subj + '">' +
+            WEEKDAYS.map((w, i) => '<label>' + w + '<input type="checkbox" value="' + i + '"' + (days.includes(i) ? " checked" : "") + " /></label>").join("") +
+            "</div></div>";
+        }
+        h += '<div class="sect-title">そのほか</div><div class="row2">' +
+          '<div class="field"><label for="set-exchange">Roblox換算（1pt = 何分）</label><input id="set-exchange" type="number" min="1" value="' + s.exchange_minutes_per_point + '" /></div>' +
+          '<div class="field"><label for="set-handwriting">字の丁寧さの基準点</label><input id="set-handwriting" type="number" min="0" max="100" value="' + s.handwriting_threshold + '" /></div></div>' +
+          '<button type="submit" class="btn">設定を保存</button></form></div>';
+        return h;
+      }
+      function bindSettings(el) {
+        const form = $("#settings-form", el);
+        if (!form) return;
+        form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const tiers = [];
+          for (let i = 0; i < 5; i++) {
+            const pct = Number($("#tier-pct-" + i).value), pts = Number($("#tier-pts-" + i).value);
+            if (pct > 0 && pts > 0) tiers.push({ percent: pct, points: pts });
+          }
+          tiers.sort((a, b) => a.percent - b.percent);
+          const juku = {};
+          $$(".weekday-picker", form).forEach((p) => {
+            juku[p.dataset.juku] = $$("input:checked", p).map((i) => Number(i.value));
+          });
+          const row = {
+            child_id: state.childId,
+            study_rate_minutes: Math.max(1, Number($("#set-rate-min").value) || 10),
+            study_rate_points: Number($("#set-rate-pts").value) || 0,
+            subject_complete_bonus: Number($("#set-subj-bonus").value) || 0,
+            day_complete_bonus: Number($("#set-day-bonus").value) || 0,
+            weekday_bonus: { points: Number($("#set-wd-pts").value) || 0, deadline_time: $("#set-wd-time").value || "" },
+            weekend_bonus: { points: Number($("#set-we-pts").value) || 0, deadline_time: $("#set-we-time").value || "" },
+            speed_bonus_tiers: tiers,
+            juku_weekdays: juku,
+            exchange_minutes_per_point: Math.max(1, Number($("#set-exchange").value) || 1),
+            handwriting_threshold: Number($("#set-handwriting").value) || 70,
+            updated_at: new Date().toISOString(),
+          };
+          const { error } = await db.from("child_settings").upsert(row);
+          if (error) { toast("エラー: " + error.message); return; }
+          state.settings = Object.assign({}, state.settings, row);
+          toast("設定を保存しました");
+          await refreshAll();
+        });
+      }
+
+      /* ---- PIN change ---- */
+      function pinChangeHtml() {
+        return '<div class="card"><h2><span class="star">★</span>PINの変更</h2>' +
+          '<form class="grid" id="pin-change-form"><div class="row2">' +
+          '<div class="field"><label for="pc-new">新しいPIN（4桁）</label><input id="pc-new" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="new-password" required /></div>' +
+          '<div class="field"><label for="pc-new2">もう一度入力</label><input id="pc-new2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="new-password" required /></div>' +
+          '</div><button type="submit" class="btn sub">PINを変更</button></form>' +
+          '<hr class="divider" /><button type="button" class="btn gray" id="parent-lock">おうちの人エリアを閉じる</button></div>';
+      }
+      function bindPinChange(el) {
+        const form = $("#pin-change-form", el);
+        if (form) form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const a = $("#pc-new").value, b = $("#pc-new2").value;
+          if (!/^\d{4}$/.test(a)) { toast("PINは4桁の数字にしてください"); return; }
+          if (a !== b) { toast("PINが一致しません"); return; }
+          const hash = await sha256(a);
+          const { error } = await db.from("app_settings").upsert({ key: "parent_pin", value: { hash } });
+          if (error) { toast("エラー: " + error.message); return; }
+          state.pinHash = hash;
+          toast("PINを変更しました");
+        });
+        const lock = $("#parent-lock", el);
+        if (lock) lock.addEventListener("click", async () => {
+          state.parentUnlocked = false;
+          await renderParent();
+        });
+      }
+
+      /* ================= Init ================= */
+      (async function init() {
+        if (!db) return;
+        const { data } = await db.auth.getSession();
+        await onSession(data.session);
+        db.auth.onAuthStateChange((_event, session) => {
+          const wasUser = !!state.user;
+          if (!!session !== wasUser || (session && state.user && session.user.id !== state.user.id)) {
+            onSession(session);
+          } else if (!session && wasUser) {
+            onSession(null);
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>
