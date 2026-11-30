@@ -471,28 +471,20 @@ async function guard(fn, errKey){
 }
 
 /* ---- 今日のリスト：選ぶ・取り消し・完了・写真 ---- */
-async function submitPicks(){
+async function pickOne(pid){
   const today = todayKey();
-  const rows = [];
-  document.querySelectorAll("[data-pick]").forEach(box=>{
-    if (!box.checked) return;
-    const pid = box.getAttribute("data-pick");
-    const p = S.pool.find(x=>String(x.id)===pid);
-    if (!p) return;
-    const cEl = document.querySelector(`[data-pick-comment="${pid}"]`);
-    const dEl = document.querySelector(`[data-pick-deadline="${pid}"]`);
-    rows.push({
-      child_id: S.childId, date: today, task_pool_id: p.id,
-      title: p.title, subject: p.subject, category: p.category ?? null, detail: p.detail ?? null,
-      status: "確認待ち", target_minutes: 10,
-      deadline: dEl ? (dEl.value || null) : (p.deadline ?? null),
-      is_auto: false, comment: cEl ? (cEl.value.trim() || null) : (p.comment ?? null),
-      photo_path: null,
-    });
-  });
-  if (!rows.length){ S.err = "タスクを選んでください"; render(); return; }
+  const p = S.pool.find(x=>String(x.id)===String(pid));
+  if (!p) return;
+  const row = {
+    child_id: S.childId, date: today, task_pool_id: p.id,
+    title: p.title, subject: p.subject, category: p.category ?? null, detail: p.detail ?? null,
+    status: "確認待ち", target_minutes: 10,
+    deadline: p.deadline ?? null,
+    is_auto: false, comment: p.comment ?? null,
+    photo_path: null,
+  };
   await guard(async ()=>{
-    for (const r of rows) S.tasks.push(await ins("today_tasks", r));
+    S.tasks.push(await ins("today_tasks", row));
     setMsg("study", "申請したよ！確認待ち");
   });
 }
@@ -1277,25 +1269,13 @@ function renderStudy(){
     ${pickable.length>0 ? `
       <div style="margin-top:1.2rem">
         <p style="margin:0;font-size:.9rem;font-weight:800;color:var(--dim)">今日の分を選ぶ</p>
-        <div style="margin-top:.5rem;display:flex;flex-direction:column;gap:.5rem">
+        <div style="margin-top:.5rem;display:flex;flex-wrap:wrap;gap:.5rem">
         ${pickable.map(p=>{
           const due = p.deadline ? dueInfo(p.deadline, today) : null;
-          return `<div class="task" ${tintStyle(p.subject)}>
-            <label style="display:flex;align-items:flex-start;gap:.6rem;cursor:pointer">
-              <input type="checkbox" class="big" data-pick="${p.id}" style="margin-top:.2rem">
-              <span style="min-width:0">
-                <span class="headline">${esc(headline(p))}</span>
-                <span class="sub" style="display:block">${subComment(p)?esc(subComment(p)):""}${due?` ・ ${due.text}`:""}</span>
-              </span>
-            </label>
-            <div class="hidden" data-pick-edit="${p.id}" style="margin-top:.5rem;display:flex;flex-wrap:wrap;gap:.4rem">
-              <input type="text" class="inp" style="flex:1;min-width:8rem" data-pick-comment="${p.id}" placeholder="コメント" value="${esc(p.comment||"")}">
-              <input type="date" class="inp" data-pick-deadline="${p.id}" value="${p.deadline||""}">
-            </div>
-          </div>`;
+          const tint = SUBJECT_TINTS[p.subject] || "var(--surface)";
+          return `<button type="button" data-pick-one="${p.id}" style="background:${tint};border:2px solid var(--border);border-radius:999px;min-height:44px;padding:.4rem 1rem;font-weight:700;color:var(--text);cursor:pointer">＋ ${esc(headline(p))}<span style="margin-left:.25rem;font-size:.75rem;font-weight:700;color:var(--dim)">${subComment(p)?esc(subComment(p)):""}${due?`${subComment(p)?" ・ ":""}${due.text}`:""}</span></button>`;
         }).join("")}
         </div>
-        <button type="button" class="btn btn-deep" style="width:100%;margin-top:.7rem" id="submitPicks">リストに追加</button>
       </div>` : ""}
   </section>`;
   html += renderQuizSection() + renderMockSection() + renderStudySection();
@@ -1374,12 +1354,7 @@ function bindStudy(){
     await guard(async ()=>{ await patch("today_tasks", eq("id", id), {photo_path:null});
       const t = S.tasks.find(x=>String(x.id)===id); if (t) t.photo_path = null; delete S.photoMsg[id]; });
   }));
-  document.querySelectorAll("[data-pick]").forEach(box=>box.addEventListener("change", ()=>{
-    const edit = document.querySelector(`[data-pick-edit="${box.getAttribute("data-pick")}"]`);
-    if (edit) edit.classList.toggle("hidden", !box.checked);
-  }));
-  const sp = document.getElementById("submitPicks");
-  if (sp) sp.addEventListener("click", submitPicks);
+  document.querySelectorAll("[data-pick-one]").forEach(b=>b.addEventListener("click", ()=>pickOne(b.getAttribute("data-pick-one"))));
   document.querySelectorAll("[data-quiz-subject]").forEach(b=>b.addEventListener("click", ()=>{ S.quizSubject = b.getAttribute("data-quiz-subject"); render(); }));
   document.querySelectorAll("[data-mock-subject]").forEach(b=>b.addEventListener("click", ()=>{ S.mockSubject = b.getAttribute("data-mock-subject"); render(); }));
   const qs = document.getElementById("quizScore");
