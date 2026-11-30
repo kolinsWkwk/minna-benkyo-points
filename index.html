@@ -18,6 +18,8 @@
 [data-theme="purple"]{--bg:#f3efff;--surface-2:#e4ddff;--text:#352a5e;--dim:#7a6ba3;--border:#c3b3ff;--accent:#7c5cd6;--pink:#b79ffa;--pink-deep:#6a48c9}
 [data-theme="noa"]{--bg:#ffeef6;--surface-2:#ffd9ec;--text:#5c2340;--dim:#a85a80;--border:#ffabd2;--accent:#ff5d7e;--pink:#ff8fb8;--pink-deep:#f0568c}
 *{box-sizing:border-box}
+html,body{overflow-x:hidden;max-width:100%}
+input,select,textarea{min-width:0;max-width:100%}
 html,body{margin:0;padding:0}
 body{background:var(--bg);color:var(--text);font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
 button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
@@ -1907,8 +1909,8 @@ function renderChildrenManager(){
         <div style="border-top:2px solid var(--surface-2);margin-top:.9rem;padding-top:.9rem">
           <div style="display:flex;gap:.5rem;align-items:center">
             ${mascotHtml(c, 40)}
-            <input type="text" class="inp" style="flex:1" data-child-name="${c.id}" value="${esc(c.name)}">
-            <button type="button" class="btn btn-mint" style="min-height:40px;font-size:.9rem" data-child-rename="${c.id}">保存</button>
+            <input type="text" class="inp" style="flex:1;min-width:0" data-child-name="${c.id}" value="${esc(c.name)}">
+            <button type="button" class="btn btn-mint" style="min-height:40px;font-size:.9rem;flex-shrink:0" data-child-rename="${c.id}">保存</button>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:.8rem;align-items:center;margin-top:.6rem">
             <span style="font-size:.85rem;font-weight:800">背景の色</span>
