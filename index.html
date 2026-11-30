@@ -770,7 +770,7 @@ function refreshPoolCategories(){
   if (!wrap) return;
   const cats = CATEGORIES[subj] || [];
   poolSelectedCategory = "";
-  wrap.innerHTML = cats.length ? ["", ...cats].map(c=>poolChipHtml(c)).join("") : "";
+  wrap.innerHTML = cats.map(c=>poolChipHtml(c)).join("");
   wrap.querySelectorAll("[data-pool-cat]").forEach(b=>b.addEventListener("click", ()=>setPoolCategory(b.getAttribute("data-pool-cat"))));
   refreshPoolDetailInputs();
   refreshPoolNote();
@@ -885,7 +885,7 @@ function collectSettings(){
   });
   for (const subj of SUBJECTS){
     const days = [];
-    document.querySelectorAll(`[data-juku="${subj}"]`).forEach(b=>{ if (b.checked) days.push(+b.value); });
+    document.querySelectorAll("[data-juku-btn]").forEach(b=>{ const [su, d] = b.getAttribute("data-juku-btn").split(":"); if (su===subj && b.getAttribute("data-on")==="1") days.push(+d); });
     if (days.length) body.juku_weekdays[subj] = days.sort((a,b)=>a-b);
   }
   return body;
@@ -1890,8 +1890,8 @@ function renderSettings(){
       <div style="margin-top:1rem">
         <p style="margin:0;font-weight:800">塾の曜日（期限の自動設定）</p>
         ${SUBJECTS.map(su=>`
-          <div class="set-row"><span class="lab">${su}</span>
-            ${WEEKDAY_LABELS.map((w,d)=>`<label class="wd-check"><input type="checkbox" data-juku="${su}" value="${d}" ${(st.juku_weekdays?.[su]||[]).includes(d)?"checked":""}>${w}</label>`).join("")}
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:.25rem;margin-top:.5rem"><span style="width:3rem;flex-shrink:0;font-size:.9rem;font-weight:800">${su}</span>
+            ${WEEKDAY_LABELS.map((w,d)=>{ const on = (st.juku_weekdays?.[su]||[]).includes(d); return `<button type="button" data-juku-btn="${su}:${d}" data-on="${on?1:0}" style="width:2rem;min-height:36px;border-radius:999px;font-size:.9rem;font-weight:800;cursor:pointer;border:none;background:${on?"var(--pink-deep)":"var(--surface-2)"};color:${on?"#fff":"var(--dim)"}">${w}</button>`; }).join("")}
           </div>`).join("")}
       </div>
       <button type="button" class="btn btn-gold" style="width:100%;margin-top:1.2rem" id="saveSettings">保存</button>
@@ -2038,6 +2038,12 @@ function bindParent(){
   /* 設定 */
   const ss = document.getElementById("saveSettings");
   if (ss) ss.addEventListener("click", saveSettings);
+  document.querySelectorAll("[data-juku-btn]").forEach(b=>b.addEventListener("click", ()=>{
+    const on = b.getAttribute("data-on")==="1";
+    b.setAttribute("data-on", on?"0":"1");
+    b.style.background = on ? "var(--surface-2)" : "var(--pink-deep)";
+    b.style.color = on ? "var(--dim)" : "#fff";
+  }));
   const addRule = (wrapId, kind)=>{
     const wrap = document.getElementById(wrapId);
     if (!wrap) return;
