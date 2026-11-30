@@ -32,6 +32,7 @@ main{max-width:36rem;margin:0 auto;padding:0 1rem 3rem;position:relative}
 .btn-mint{background:var(--mint);color:#07304a}
 .btn-gold{background:var(--gold);color:#4a3200}
 .btn-deep{background:var(--pink-deep);color:#fff}
+.btn-pink{background:var(--pink);color:#4a1030}
 .btn-plain{background:var(--surface-2);color:var(--dim)}
 .btn-ghost{background:var(--surface);color:var(--dim);text-decoration:underline;min-height:36px;padding:.2rem .6rem}
 .btn-dash{border:2px dashed var(--pink);background:var(--surface);color:var(--pink-deep);font-size:.9rem;min-height:40px}
@@ -91,7 +92,7 @@ const CATEGORIES = {
   "算数": ["復テ直し","テキスト","総問","計算","その他"],
   "理科": ["復テ直し","テキスト","その他"],
 };
-const SUBJECT_TINTS = { "国語":"#fca5a5", "算数":"#38bdf8", "理科":"#86efac", "宿題":"#fdf0b8" };
+const SUBJECT_TINTS = { "国語":{color:"#fca5a5", pct:50}, "算数":{color:"#38bdf8", pct:35}, "理科":{color:"#86efac", pct:55}, "宿題":{color:"#eab308", pct:16} };
 const THEME_COLORS = [
   {value:"pink",label:"ピンク",swatch:"#ff8fb8"},
   {value:"blue",label:"水色",swatch:"#82c8f7"},
@@ -122,11 +123,18 @@ function addDays(key,n){ const t=keyToUTC(key); t.setUTCDate(t.getUTCDate()+n); 
 function dowOf(key){ return keyToUTC(key).getUTCDay(); }
 function diffDays(a,b){ return Math.round((keyToUTC(a)-keyToUTC(b))/86400000); }
 function formatMonthDay(key){ const t=keyToUTC(key); return `${t.getUTCMonth()+1}月${t.getUTCDate()}日（${WEEKDAY_LABELS[t.getUTCDay()]}）`; }
-function formatMonthDayOnly(key){ const t=keyToUTC(key); return `${t.getUTCMonth()+1}/${t.getUTCDate()}`; }
+function formatMonthDayOnly(key){ const t=keyToUTC(key); return `${t.getUTCMonth()+1}月${t.getUTCDate()}日`; }
 function formatDayLabel(key, today){
   if (key===today) return "今日";
   if (key===addDays(today,-1)) return "昨日";
-  return formatMonthDayOnly(key);
+  const t=keyToUTC(key); return `${t.getUTCMonth()+1}/${t.getUTCDate()}`;
+}
+function dayKindOf(key){
+  if (japaneseHolidays(+key.slice(0,4)).has(key)) return "holiday";
+  const dow = dowOf(key);
+  if (dow===0) return "sunday";
+  if (dow===6) return "saturday";
+  return "weekday";
 }
 function dueInfo(dueDate, today){
   const diff = diffDays(dueDate, today);
@@ -215,7 +223,7 @@ let S = {
   tab: "study", calCursor: null, selDay: null,
   msg: {}, err: null, photoMsg: {}, photoChecked: {}, carry: {}, hw: {},
   play: null, playTimer: null, checkTimer: null, checkDeadline: null,
-  quizSubject: "国語", mockSubject: "国語", roomMinutes: 30,
+  quizSubject: "国語", mockSubject: "国語", roomMinutes: 30, gameMinutes: 30, justPlayed: null,
   completeFeedback: null,
 };
 function currentChild(){ return S.children.find(c=>c.id===S.childId) ?? null; }
@@ -332,7 +340,7 @@ function playSpentSoFar(play, rate, nowMs){
   const purchased = play.initialMinutes + play.addedMinutes;
   const baseMin = Math.min(elapsed, purchased);
   const overtime = Math.max(0, elapsed - purchased);
-  const overtimeCost = Math.ceil(overtime * rate * (100 + play.surchargePercent) / 100);
+  const overtimeCost = Math.floor(overtime * rate * (100 + play.surchargePercent) / 100);
   const premium = play.addedCost - play.addedMinutes * rate;
   return baseMin * rate + overtimeCost + premium + play.penaltyPoints;
 }
@@ -371,6 +379,10 @@ function streakDays(childId){
     const p = jstParts(new Date(l.occurred_at));
     days.add(dkey(p.y,p.m,p.d));
   }
+  for (const t of S.tasks) if (t.child_id===childId && t.status==="承認済み") days.add(t.date);
+  for (const t of S.tests) if (t.child_id===childId && t.status==="承認済み") days.add(t.date);
+  for (const t of S.mocks) if (t.child_id===childId && t.status==="承認済み") days.add(t.date);
+  for (const t of S.studies) if (t.child_id===childId && t.status==="承認済み") days.add(t.date);
   let cursor = todayKey();
   if (!days.has(cursor)) cursor = addDays(cursor,-1);
   let n = 0;
@@ -397,6 +409,19 @@ function todayGameMinutes(childId){
 /* ================= 読み込み ================= */
 async function loadAll(){
   S.children = await sel("children","order=sort_order.asc,created_at.asc");
+  S.pendingByChild = {};
+  S.balanceByChild = {};
+  try {
+    const [pt, pq, pm, ps, allLedger] = await Promise.all([
+      sel("today_tasks", eq("status","完了待ち")),
+      sel("mini_tests", eq("status","承認待ち")),
+      sel("mock_exams", eq("status","承認待ち")),
+      sel("self_study_records", eq("status","承認待ち")),
+      sel("point_ledger", "order=occurred_at.asc"),
+    ]);
+    for (const rows of [pt,pq,pm,ps]) for (const r of rows) S.pendingByChild[r.child_id] = (S.pendingByChild[r.child_id]||0)+1;
+    for (const l of allLedger) S.balanceByChild[l.child_id] = (S.balanceByChild[l.child_id]||0) + l.points;
+  } catch {}
   const pinRows = await sel("app_settings", eq("key","parent_pin"));
   S.pinHash = pinRows[0]?.value?.hash ?? null;
   S.pinUnlocked = !!S.pinHash && (()=>{ try { return localStorage.getItem("mbpPinHash") === S.pinHash; } catch { return false; } })();
@@ -490,13 +515,14 @@ async function pickOne(pid){
   };
   await guard(async ()=>{
     S.tasks.push(await ins("today_tasks", row));
-    setMsg("study", "申請したよ！確認待ち");
+    setMsg("study", "確認をお願いしたよ");
   });
 }
 async function withdrawTask(id){
   await guard(async ()=>{
     await del("today_tasks", eq("id", id));
     S.tasks = S.tasks.filter(t=>t.id!==id);
+    setMsg("study", "取り消しました");
   });
 }
 async function updateTaskMinutes(id, minutes){
@@ -516,7 +542,7 @@ async function completeTask(id){
     const t = S.tasks.find(x=>x.id===id);
     if (t){ t.status = "完了待ち"; t.completed_at = body.completed_at; if (body.target_minutes) t.target_minutes = body.target_minutes; }
     S.completeFeedback = { taskId: id };
-    setMsg("study", "記録したよ！確認待ち");
+    setMsg("study", "申請したよ！確認待ち");
   });
 }
 function resizeImageToDataURL(file){
@@ -543,7 +569,7 @@ async function attachTaskPhoto(id, file){
     const dataUrl = await resizeImageToDataURL(file);
     await patch("today_tasks", eq("id", id), {photo_path: dataUrl});
     const t = S.tasks.find(x=>x.id===id); if (t) t.photo_path = dataUrl;
-    S.photoMsg[id] = "写真が付きました！";
+    delete S.photoMsg[id];
   });
 }
 async function attachPhotoTo(table, id, file, column){
@@ -559,20 +585,21 @@ async function attachPhotoTo(table, id, file, column){
 async function submitQuiz(){
   const scoreEl = document.getElementById("quizScore");
   const score = Math.floor(+scoreEl.value);
-  if (!Number.isFinite(score) || score<0 || score>100){ S.err = "点数を入れてください"; render(); return; }
+  if (!Number.isFinite(score) || score<0 || score>100){ S.err = "点数を入れてね（0〜100点）"; render(); return; }
   await guard(async ()=>{
     const row = await ins("mini_tests", {
       child_id: S.childId, date: todayKey(), subject: S.quizSubject,
       score, max_score: 100, photo_path: S.quizPhoto || null, status: "承認待ち",
     });
     S.tests.push(row); S.quizPhoto = null;
-    setMsg("study", "記録したよ！確認待ち");
+    const pts = quizPoints(S.quizSubject, score, S.settings);
+    setMsg("study", pts>0 ? `記録したよ！テストボーナス +${pts}ポイント` : "記録したよ！確認待ち");
   });
 }
 async function submitMock(){
   const devEl = document.getElementById("mockDeviation");
   const deviation = Math.round((+devEl.value)*10)/10;
-  if (!Number.isFinite(deviation) || deviation<0 || deviation>100){ S.err = "偏差値を入れてください"; render(); return; }
+  if (!Number.isFinite(deviation) || deviation<0 || deviation>100){ S.err = "偏差値を入れてね（0〜100）"; render(); return; }
   await guard(async ()=>{
     const bonus = computeHensachiBonus(S.mockSubject, deviation, S.settings.hensachi_bonus_rules);
     const row = await ins("mock_exams", {
@@ -580,12 +607,12 @@ async function submitMock(){
       deviation, bonus_points: bonus, source_path: S.mockPhoto || null, status: "承認待ち",
     });
     S.mocks.push(row); S.mockPhoto = null;
-    setMsg("study", "記録したよ！確認待ち");
+    setMsg("study", bonus>0 ? `記録したよ！偏差値ボーナス +${bonus}ポイント` : "記録したよ！確認待ち");
   });
 }
 async function submitStudy(){
   const minutes = S.roomMinutes;
-  if (!Number.isFinite(minutes) || minutes<30 || minutes>360 || minutes%30!==0){ S.err = "自習室は30分単位（30〜360分）で記録してください"; render(); return; }
+  if (!Number.isFinite(minutes) || minutes<30 || minutes>360 || minutes%30!==0){ S.err = "30分単位・30〜360分で入れてね"; render(); return; }
   await guard(async ()=>{
     const row = await ins("self_study_records", {
       child_id: S.childId, date: todayKey(), minutes, status: "承認待ち",
@@ -599,7 +626,8 @@ async function submitStudy(){
 /* ---- 承認・却下 ---- */
 async function evalBonuses(childId, date, subject){
   const st = S.settings;
-  const tasks = await sel("today_tasks", `${eq("child_id",childId)}&${eq("date",date)}`);
+  const tasksRaw = await sel("today_tasks", `${eq("child_id",childId)}&${eq("date",date)}`);
+  const tasks = tasksRaw.map(t=>({ ...t, status: t.status==="未完了" ? "未完" : t.status==="完了" ? "承認済み" : t.status }));
   const list = tasks.filter(t=>t.status!=="確認待ち");
   if (!list.length) return;
   const bonusLedger = await sel("point_ledger", `${eq("child_id",childId)}&${eq("ref_type","bonus")}`);
@@ -612,7 +640,7 @@ async function evalBonuses(childId, date, subject){
       await addLedger({ child_id: childId, kind:"教科コンプリートボーナス", points: st.subject_complete_bonus,
         ref_type:"bonus", ref_id:`subject:${date}:${subject}`, memo: subject, occurred_at:`${date}T12:00:00+09:00` });
     }
-    const scores = subj.map(t=>t.handwriting_score).filter(v=>v!=null);
+    const scores = subj.filter(t=>t.status==="承認済み").map(t=>t.handwriting_score).filter(v=>v!=null);
     if (scores.length && !has(`handwriting:${date}:${subject}`)){
       const avg = scores.reduce((a,b)=>a+b,0)/scores.length;
       const pts = Math.round(avg/10);
@@ -805,7 +833,7 @@ async function submitParentPicks(){
   if (!rows.length) return;
   await guard(async ()=>{
     for (const r of rows) S.tasks.push(await ins("today_tasks", r));
-    setMsg("parent", "今日のリストに追加しました");
+    setMsg("parent", `今日のリストに${rows.length}件追加しました`);
   });
 }
 async function submitPoolTask(){
@@ -913,9 +941,7 @@ async function saveSettings(){
 }
 
 /* ---- 子どもの管理 ---- */
-async function addChild(){
-  const name = document.getElementById("newChildName").value.trim();
-  if (!name){ S.err = "名前を入れてください"; render(); return; }
+async function addChildWithName(name){
   if (S.children.length >= MAX_CHILDREN){ S.err = "子どもは2人までです"; render(); return; }
   await guard(async ()=>{
     const theme = { color: S.children.length===1 ? "blue" : "pink", character: "kirby" };
@@ -924,6 +950,11 @@ async function addChild(){
     await ins("child_settings", defaultSettings(row.id));
     setMsg("parent", "追加しました");
   });
+}
+async function addChild(){
+  const name = document.getElementById("newChildName").value.trim();
+  if (!name){ S.err = "名前を入れてください"; render(); return; }
+  await addChildWithName(name);
 }
 async function renameChild(id){
   const el = document.querySelector(`[data-child-name="${id}"]`);
@@ -1005,7 +1036,7 @@ function savePlayState(){
 async function startPlay(minutes){
   const st = S.settings, rate = st.exchange_minutes_per_point || 1;
   const cost = minutes * rate;
-  if (balanceOf(S.childId) < cost){ S.err = `ポイントが足りません（あと ${cost - balanceOf(S.childId)} ポイント必要です）`; render(); return; }
+  if (balanceOf(S.childId) < cost){ S.err = `ポイントが足りないよ（あと ${cost - balanceOf(S.childId)} ポイント）`; render(); return; }
   await guard(async ()=>{
     const now = new Date();
     const p = jstParts(now);
@@ -1072,7 +1103,7 @@ async function endPlay(){
   const purchased = play.initialMinutes + play.addedMinutes;
   const premium = play.addedCost - play.addedMinutes * rate;
   const fixed = premium + play.penaltyPoints;
-  const costAt = (mins)=> Math.min(mins, purchased)*rate + Math.ceil(Math.max(0, mins-purchased)*rate*(100+play.surchargePercent)/100) + fixed;
+  const costAt = (mins)=> Math.min(mins, purchased)*rate + Math.floor(Math.max(0, mins-purchased)*rate*(100+play.surchargePercent)/100) + fixed;
   let played = Math.max(0, Math.floor((now.getTime() - play.startedAt)/60000));
   if (costAt(played) > totalPoints){
     const per = rate * (100 + play.surchargePercent) / 100;
@@ -1093,7 +1124,7 @@ async function endPlay(){
     if (rec){ rec.ended_at = now.toISOString(); rec.points_spent = pointsSpent; rec.ledger_id = ledgerId; }
     S.play = null;
     savePlayState();
-    setMsg("play", `${played}分あそんだよ（${pointsSpent}ポイント）`);
+    S.justPlayed = { minutes: played, points: pointsSpent };
   });
 }
 function startPlayTicker(){
@@ -1148,7 +1179,7 @@ function subjectEquip(subject){
 }
 function tintStyle(subject){
   const c = SUBJECT_TINTS[subject];
-  return c ? ` style="background:${c}"` : "";
+  return c ? ` style="background:color-mix(in srgb, ${c.color} ${c.pct}%, var(--surface))"` : "";
 }
 function sectionTitle(text, equip="none"){
   return `<h2 class="sec-title">${mascotHtml(currentChild(), 34, equip)}<span>${esc(text)}</span>${starSvg(18)}</h2>`;
@@ -1164,7 +1195,7 @@ function render(){
   if (!child){
     app.innerHTML = `<div style="padding-top:2rem"><div class="card">
       <p style="font-weight:800">子どもが登録されていません。</p>
-      <p style="color:var(--dim);font-weight:700;font-size:.9rem">「おうちの人」タブから追加してください。</p>
+      <p style="color:var(--dim);font-weight:700;font-size:.9rem">「保護者」タブから追加してください。</p>
       ${renderTabs()}
       ${S.tab==="parent" ? renderParent() : ""}
     </div></div>`;
@@ -1180,15 +1211,24 @@ function render(){
   let html = `
   <div style="display:flex;flex-wrap:wrap;gap:.5rem;padding-top:1.25rem" role="group" aria-label="子どもの切り替え">
     ${S.children.map(c=>{
-      const b = balanceOf(c.id);
-      const pc = pendingItems(c.id).length + pickPending(c.id).length;
+      const b = c.id===child.id ? balanceOf(c.id) : (S.balanceByChild?.[c.id] ?? 0);
+      const pc = c.id===child.id ? pendingItems(c.id).length : (S.pendingByChild?.[c.id] ?? 0);
       return `<button type="button" data-switch-child="${c.id}" aria-pressed="${c.id===child.id}"
         style="display:flex;align-items:center;gap:.4rem;min-height:48px;border-radius:999px;padding:.3rem 1.1rem;font-size:1rem;font-weight:800;${c.id===child.id?"background:var(--pink-deep);color:#fff":"background:var(--surface);color:var(--dim)"}">
         ${mascotHtml(c, 26)}${esc(c.name)}<span style="font-size:.85rem;opacity:.85">★${b}</span>
         ${pc>0?`<span class="chip" style="background:var(--gold);color:#4a3200">確認待ち${pc}</span>`:""}
       </button>`;
     }).join("")}
+    ${S.children.length < MAX_CHILDREN ? `<button type="button" id="topAddToggle" style="min-height:48px;border-radius:999px;border:2px dashed var(--pink-deep);background:var(--surface);padding:.3rem 1.1rem;font-size:1rem;font-weight:800;color:var(--pink-deep)">＋ 子どもを追加</button>` : ""}
   </div>
+  ${S.showTopAdd && S.children.length < MAX_CHILDREN ? `
+  <div class="card" style="margin-top:.8rem">
+    <div style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:center">
+      <input id="topAddName" type="text" class="inp" style="flex:1;min-width:8rem" placeholder="例：千華">
+      <button type="button" class="btn btn-gold" id="topAddSubmit">追加</button>
+      <button type="button" class="btn btn-plain" id="topAddCancel">やめる</button>
+    </div>
+  </div>` : ""}
   <section style="padding-top:1rem" aria-label="ポイント残高">
     <div class="card">
       <div style="display:flex;align-items:center;gap:1rem">
@@ -1230,15 +1270,26 @@ function render(){
   if (S.tab==="parent") bindParent();
 }
 function renderTabs(){
-  const pendCount = S.childId ? pendingItems(S.childId).length + pickPending(S.childId).length : 0;
+  const pendCount = S.childId ? pendingItems(S.childId).length : 0;
   const t = S.tab;
   return `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.5rem;margin-top:1.25rem" role="tablist" aria-label="画面切り替え">
     <button type="button" class="tab-btn ${t==="study"?"on-mint":""}" data-tab="study">勉強</button>
     <button type="button" class="tab-btn ${t==="play"?"on-pink":""}" data-tab="play">遊びカレンダー</button>
-    <button type="button" class="tab-btn ${t==="parent"?"on-gold":""}" data-tab="parent">おうちの人${pendCount>0?`（${pendCount}）`:""}</button>
+    <button type="button" class="tab-btn ${t==="parent"?"on-gold":""}" data-tab="parent">保護者${pendCount>0?`（${pendCount}）`:""}</button>
   </div>`;
 }
 function bindCommon(){
+  const tat = document.getElementById("topAddToggle");
+  if (tat) tat.addEventListener("click", ()=>{ S.showTopAdd = !S.showTopAdd; render(); });
+  const tac = document.getElementById("topAddCancel");
+  if (tac) tac.addEventListener("click", ()=>{ S.showTopAdd = false; render(); });
+  const tas = document.getElementById("topAddSubmit");
+  if (tas) tas.addEventListener("click", async ()=>{
+    const name = document.getElementById("topAddName")?.value.trim();
+    if (!name) return;
+    S.showTopAdd = false;
+    await addChildWithName(name);
+  });
   document.querySelectorAll("[data-switch-child]").forEach(b=>b.addEventListener("click", async ()=>{
     S.childId = b.getAttribute("data-switch-child");
     try { localStorage.setItem("minna-child-id", S.childId); } catch {}
@@ -1286,8 +1337,9 @@ function renderStudy(){
           <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:.5rem">
             <div style="min-width:0">
               <p class="headline" style="margin:0;${t.status==="承認済み"?"color:var(--dim);text-decoration:line-through":""}">${esc(headline(t))}</p>
-              <p class="sub" style="${c||t.is_auto||due?"":"display:none"}">
+              <p class="sub" style="${c||t.is_auto||due||t.status!=="未完"?"":"display:none"}">
                 ${c?esc(c):""}
+                ${t.status!=="未完" ? `${c?" ・ ":""}${t.target_minutes ?? 0}分` : ""}
                 ${t.is_auto?`<span class="chip" style="background:var(--surface-2);color:var(--pink-deep)">自動</span>`:""}
                 ${due?`<span class="chip" style="${due.overdue?"background:var(--accent);color:#fff":"background:var(--surface-2);color:var(--dim)"}">${due.text}</span>`:""}
               </p>
@@ -1328,7 +1380,9 @@ function renderStudy(){
               </div>
               <span class="chip" style="background:var(--gold);color:#4a3200">確認待ち</span>
             </div>
-            <div style="margin-top:.4rem;display:flex;justify-content:flex-end">
+            <div style="margin-top:.4rem;display:flex;align-items:center;justify-content:space-between;gap:.5rem">
+              <span style="display:flex;align-items:center;gap:.3rem;font-size:.8rem;font-weight:700;color:var(--dim)">時間
+              <input type="number" min="1" max="600" class="inp inp-num" style="min-height:38px" data-minutes="${t.id}" value="${t.target_minutes ?? 10}">分</span>
               <button type="button" class="btn btn-plain" style="min-height:40px;font-size:.9rem" data-withdraw="${t.id}">取り消し</button>
             </div>
           </div>`).join("")}
@@ -1340,19 +1394,104 @@ function renderStudy(){
         <div style="margin-top:.5rem;display:flex;flex-wrap:wrap;gap:.5rem">
         ${pickable.map(p=>{
           const due = p.deadline ? dueInfo(p.deadline, today) : null;
-          const tint = SUBJECT_TINTS[p.subject] || "var(--surface)";
+          const tt = SUBJECT_TINTS[p.subject];
+          const tint = tt ? `color-mix(in srgb, ${tt.color} ${tt.pct}%, var(--surface))` : "var(--surface)";
           return `<button type="button" data-pick-one="${p.id}" style="background:${tint};border:2px solid var(--border);border-radius:999px;min-height:44px;padding:.4rem 1rem;font-weight:700;color:var(--text);cursor:pointer">＋ ${esc(headline(p))}<span style="margin-left:.25rem;font-size:.75rem;font-weight:700;color:var(--dim)">${subComment(p)?esc(subComment(p)):""}${due?`${subComment(p)?" ・ ":""}${due.text}`:""}</span></button>`;
         }).join("")}
         </div>
       </div>` : ""}
   </section>`;
-  html += renderQuizSection() + renderMockSection() + renderStudySection();
+  html += renderQuizSection() + renderMockSection() + renderStudySection() + renderHistory();
   return html;
+}
+function historyRows(){
+  const cid = S.childId;
+  const rows = [];
+  const covered = new Set();
+  for (const l of S.ledger){
+    if (l.child_id!==cid) continue;
+    if (l.ref_type && l.ref_id) covered.add(`${l.ref_type}:${l.ref_id}`);
+    const p = jstParts(new Date(l.occurred_at));
+    rows.push({ at: l.occurred_at, kind:"ledger", l, dateKey: dkey(p.y,p.m,p.d) });
+  }
+  for (const t of S.tasks){
+    if (t.child_id!==cid || t.status!=="承認済み") continue;
+    rows.push({ at: `${t.date}T12:00:00+09:00`, kind:"task", t, dateKey: t.date });
+  }
+  for (const t of S.tests){
+    if (t.child_id!==cid || t.status!=="承認済み" || covered.has(`mini_tests:${t.id}`)) continue;
+    rows.push({ at: `${t.date}T12:00:00+09:00`, kind:"test", t, dateKey: t.date });
+  }
+  for (const t of S.mocks){
+    if (t.child_id!==cid || t.status!=="承認済み" || covered.has(`mock_exams:${t.id}`)) continue;
+    rows.push({ at: `${t.date}T12:00:00+09:00`, kind:"mock", t, dateKey: t.date });
+  }
+  for (const t of S.studies){
+    if (t.child_id!==cid || t.status!=="承認済み" || covered.has(`self_study_records:${t.id}`)) continue;
+    rows.push({ at: `${t.date}T12:00:00+09:00`, kind:"study", t, dateKey: t.date });
+  }
+  rows.sort((a,b)=> a.at < b.at ? 1 : a.at > b.at ? -1 : 0);
+  return rows.slice(0, 30);
+}
+function renderHistory(){
+  const child = currentChild();
+  const today = todayKey();
+  const rows = historyRows();
+  const star = (n)=> n<0
+    ? `<span style="display:flex;align-items:center;gap:.2rem;font-weight:800;color:var(--accent)">${starSvg(16)}${n}</span>`
+    : `<span style="display:flex;align-items:center;gap:.2rem;font-weight:800;color:var(--gold-text)">${starSvg(16)}+${n}</span>`;
+  const rowHtml = (r)=>{
+    if (r.kind==="ledger"){
+      const l = r.l;
+      const isPlay = l.points < 0;
+      const title = isPlay ? "Roblox" : l.kind;
+      const sub = isPlay ? `${formatDayLabel(r.dateKey, today)} ・ ${esc(l.memo||"")}遊んだ` : `${formatDayLabel(r.dateKey, today)}${l.memo?` ・ ${esc(l.memo)}`:""}`;
+      return `<div class="task" style="display:flex;align-items:center;justify-content:space-between;gap:.8rem"><span style="font-weight:700">${esc(title)}<span style="margin-left:.5rem;font-size:.85rem;font-weight:700;color:var(--dim)">${sub}</span></span>${star(l.points)}</div>`;
+    }
+    if (r.kind==="task"){
+      const t = r.t;
+      const hw = t.handwriting_score!=null ? `<span class="chip" style="background:${t.handwriting_score >= (S.settings?.handwriting_threshold ?? 60) ? "var(--mint);color:#07304a" : "var(--surface-2);color:var(--gold-text)"}">字のスコア ${t.handwriting_score}点${t.handwriting_score >= (S.settings?.handwriting_threshold ?? 60) ? "（ていねい！）" : ""}</span>` : "";
+      return `<div class="task" ${tintStyle(t.subject)} style="display:flex;align-items:center;justify-content:space-between;gap:.8rem"><span style="font-weight:700">${t.photo_path?`<img src="${t.photo_path}" alt="" class="thumb" style="vertical-align:middle;margin-right:.5rem">`:""}${esc(headline(t))}<span style="margin-left:.5rem;font-size:.85rem;font-weight:700;color:var(--dim)">${formatDayLabel(r.dateKey, today)} ・ ${t.target_minutes ?? 0}分</span>${hw?`<span style="display:block;margin-top:.3rem">${hw}</span>`:""}</span>${star(0)}</div>`;
+    }
+    if (r.kind==="test"){
+      const t = r.t;
+      return `<div class="task" ${tintStyle(t.subject)} style="display:flex;align-items:center;justify-content:space-between;gap:.8rem"><span style="font-weight:700">${esc(t.subject)}<span style="margin-left:.5rem;font-size:.85rem;font-weight:700;color:var(--dim)">${formatDayLabel(r.dateKey, today)} ・ 小テスト${t.score}点</span></span>${star(quizPoints(t.subject, t.score, S.settings))}</div>`;
+    }
+    if (r.kind==="mock"){
+      const t = r.t;
+      return `<div class="task" ${tintStyle(t.subject)} style="display:flex;align-items:center;justify-content:space-between;gap:.8rem"><span style="font-weight:700">${esc(t.subject)}<span style="margin-left:.5rem;font-size:.85rem;font-weight:700;color:var(--dim)">${formatDayLabel(r.dateKey, today)} ・ 偏差値${t.deviation}</span></span>${star(t.bonus_points || 0)}</div>`;
+    }
+    const t = r.t;
+    return `<div class="task" style="display:flex;align-items:center;justify-content:space-between;gap:.8rem"><span style="font-weight:700">自習室<span style="margin-left:.5rem;font-size:.85rem;font-weight:700;color:var(--dim)">${formatDayLabel(r.dateKey, today)} ・ ${t.minutes}分</span></span>${star(studyPointsFor(t, S.settings).points)}</div>`;
+  };
+  return `<section style="margin-top:2rem" aria-label="履歴">
+    ${sectionTitle("履歴")}
+    ${rows.length===0 ? `
+      <div style="margin-top:.6rem;display:flex;align-items:center;gap:.8rem;border-radius:14px;background:var(--surface);padding:.8rem">
+        ${mascotHtml(child, 56)}
+        <p style="margin:0;font-size:.9rem;color:var(--dim)">まだ記録がありません</p>
+      </div>` : `
+      <div style="margin-top:.8rem;display:flex;flex-direction:column;gap:.5rem">
+        ${rows.map(rowHtml).join("")}
+      </div>`}
+  </section>`;
 }
 function subjectChips(current, attr){
   return `<div style="display:flex;flex-wrap:wrap;gap:.4rem" role="group">
-    ${SUBJECTS.map(su=>`<button type="button" ${attr}="${su}" class="btn ${su===current?"btn-deep":"btn-plain"}" style="min-height:40px;font-size:.9rem;padding:.3rem .9rem">${su}</button>`).join("")}
+    ${SUBJECTS.map(su=> su===current
+      ? `<button type="button" ${attr}="${su}" class="btn btn-deep" style="min-height:40px;font-size:.9rem;padding:.3rem .9rem">${su}</button>`
+      : `<button type="button" ${attr}="${su}" class="btn btn-plain" ${tintStyle(su)} style="min-height:40px;font-size:.9rem;padding:.3rem .9rem;${SUBJECT_TINTS[su]?"":"background:var(--surface)"}">${su}</button>`).join("")}
   </div>`;
+}
+function quizRuleLine(subject){
+  const rules = (S.settings?.quiz_bonus_rules || []).filter(r=>r.subject===subject).slice().sort((a,b)=>a.minScore-b.minScore);
+  if (!rules.length) return "";
+  return `<p style="margin:.5rem 0 0;font-size:.85rem;color:var(--dim)">${esc(subject)}は ${rules.map(r=>`${r.minScore}点以上で +${r.bonusPoints}ポイント`).join(" / ")}</p>`;
+}
+function mockRuleLine(subject){
+  const rules = (S.settings?.hensachi_bonus_rules || []).filter(r=>r.subject===subject).slice().sort((a,b)=>a.minDeviation-b.minDeviation);
+  if (!rules.length) return "";
+  return `<p style="margin:.5rem 0 0;font-size:.85rem;color:var(--dim)">${esc(subject)}は ${rules.map(r=>`偏差値${r.minDeviation}以上で +${r.bonusPoints}ポイント`).join(" / ")}</p>`;
 }
 function renderQuizSection(){
   const preview = (()=>{ const el = S.quizPreviewScore; return el; })();
@@ -1361,17 +1500,18 @@ function renderQuizSection(){
     <div class="card" style="margin-top:.6rem">
       <p style="margin:0;font-size:.85rem;font-weight:700;color:var(--dim)">小テストがあったときだけ、点数を入れてね（点数は自分で入力します）。ポイントは承認後に入ります。</p>
       <div style="margin-top:.7rem">${subjectChips(S.quizSubject, "data-quiz-subject")}</div>
+      ${quizRuleLine(S.quizSubject)}
       <div style="margin-top:.7rem;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center">
         <input id="quizScore" type="number" min="0" max="100" class="inp inp-num" style="width:6rem" placeholder="点数">
         <span style="font-weight:800">点</span>
         <span id="quizPreview" style="font-size:.85rem;font-weight:800;color:var(--gold-text)"></span>
       </div>
       <div style="margin-top:.7rem;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center">
-        ${S.quizPhoto ? `<img src="${S.quizPhoto}" alt="" class="thumb"><span style="font-size:.9rem;font-weight:800;color:var(--mint)">写真が付きました！</span>
+        ${S.quizPhoto ? `<img src="${S.quizPhoto}" alt="" class="thumb"><span style="font-size:.9rem;font-weight:800;color:var(--mint)">写真OK！<span style="display:block;font-size:.8rem;font-weight:700;color:var(--dim)">写真も保護者に届きます</span></span>
           <button type="button" class="btn btn-plain" style="min-height:36px;font-size:.85rem" id="quizPhotoRemove">外す</button>`
         : `<label class="btn btn-dash" style="padding:.3rem .9rem"><input type="file" accept="image/*" capture="environment" class="hidden" id="quizPhotoInput">カメラで撮る</label>`}
       </div>
-      <button type="button" class="btn btn-gold" style="width:100%;margin-top:.8rem" id="submitQuiz">記録する</button>
+      <button type="button" class="btn btn-pink" style="width:100%;margin-top:.8rem" id="submitQuiz">${starSvg(18)}点数を記録する</button>
     </div>
   </section>`;
 }
@@ -1381,17 +1521,18 @@ function renderMockSection(){
     <div class="card" style="margin-top:.6rem">
       <p style="margin:0;font-size:.85rem;font-weight:700;color:var(--dim)">模試があったときだけ、偏差値を入れてね（数値は自分で入力します）。ポイントは承認後に入ります。</p>
       <div style="margin-top:.7rem">${subjectChips(S.mockSubject, "data-mock-subject")}</div>
+      ${mockRuleLine(S.mockSubject)}
       <div style="margin-top:.7rem;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center">
         <span style="font-weight:800">偏差値</span>
         <input id="mockDeviation" type="number" min="0" max="100" step="0.1" class="inp inp-num" style="width:6rem" placeholder="55.0">
         <span id="mockPreview" style="font-size:.85rem;font-weight:800;color:var(--gold-text)"></span>
       </div>
       <div style="margin-top:.7rem;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center">
-        ${S.mockPhoto ? `<img src="${S.mockPhoto}" alt="" class="thumb"><span style="font-size:.9rem;font-weight:800;color:var(--mint)">写真が付きました！</span>
+        ${S.mockPhoto ? `<img src="${S.mockPhoto}" alt="" class="thumb"><span style="font-size:.9rem;font-weight:800;color:var(--mint)">写真OK！<span style="display:block;font-size:.8rem;font-weight:700;color:var(--dim)">写真も保護者に届きます</span></span>
           <button type="button" class="btn btn-plain" style="min-height:36px;font-size:.85rem" id="mockPhotoRemove">外す</button>`
         : `<label class="btn btn-dash" style="padding:.3rem .9rem"><input type="file" accept="image/*" capture="environment" class="hidden" id="mockPhotoInput">カメラで撮る</label>`}
       </div>
-      <button type="button" class="btn btn-gold" style="width:100%;margin-top:.8rem" id="submitMock">記録する</button>
+      <button type="button" class="btn btn-pink" style="width:100%;margin-top:.8rem" id="submitMock">${starSvg(18)}偏差値を記録する</button>
     </div>
   </section>`;
 }
@@ -1407,8 +1548,8 @@ function renderStudySection(){
         <input id="roomCustom" type="number" min="30" max="360" step="30" class="inp inp-num" placeholder="分" value="${[30,60].includes(S.roomMinutes)?"":S.roomMinutes}">
         <span style="font-weight:800">分</span>
       </div>
-      <p style="margin:.6rem 0 0;font-size:.9rem;font-weight:800;color:var(--gold-text)">記録すると ${preview.points}ポイント（確認待ち）</p>
-      <button type="button" class="btn btn-mint" style="width:100%;margin-top:.7rem" id="submitStudy">自習室に行った！</button>
+      <p style="margin:.6rem 0 0;font-size:.9rem;font-weight:800;color:var(--gold-text)">約${preview.points}ポイント${preview.dayBonusPoints>0?`（基本${preview.base}＋ボーナス${preview.dayBonusPoints}）`:""}</p>
+      <button type="button" class="btn btn-pink" style="width:100%;margin-top:.7rem" id="submitStudy">自習室に行った！</button>
     </div>
   </section>`;
 }
@@ -1428,7 +1569,7 @@ function bindStudy(){
   const qs = document.getElementById("quizScore");
   if (qs) qs.addEventListener("input", ()=>{
     const v = +qs.value; const pv = document.getElementById("quizPreview");
-    if (pv) pv.textContent = Number.isFinite(v) && qs.value!=="" ? `承認されると ${quizPoints(S.quizSubject, Math.floor(v), S.settings)}ポイント` : "";
+    if (pv) pv.textContent = Number.isFinite(v) && qs.value!=="" ? (()=>{ const p = quizPoints(S.quizSubject, Math.floor(v), S.settings); return p>0 ? `+${p}ポイント！` : "ポイントなし"; })() : "";
   });
   const qp = document.getElementById("quizPhotoInput");
   if (qp) qp.addEventListener("change", async ()=>{ if (qp.files?.[0]){ S.quizPhoto = await resizeImageToDataURL(qp.files[0]); render(); } });
@@ -1439,7 +1580,7 @@ function bindStudy(){
   const md = document.getElementById("mockDeviation");
   if (md) md.addEventListener("input", ()=>{
     const v = +md.value; const pv = document.getElementById("mockPreview");
-    if (pv) pv.textContent = Number.isFinite(v) && md.value!=="" ? `承認されると ${computeHensachiBonus(S.mockSubject, Math.round(v*10)/10, S.settings.hensachi_bonus_rules)}ポイント` : "";
+    if (pv) pv.textContent = Number.isFinite(v) && md.value!=="" ? (()=>{ const p = computeHensachiBonus(S.mockSubject, Math.round(v*10)/10, S.settings.hensachi_bonus_rules); return p>0 ? `+${p}ポイント入るよ！` : "ボーナスなし（記録は残るよ）"; })() : "";
   });
   const mp = document.getElementById("mockPhotoInput");
   if (mp) mp.addEventListener("change", async ()=>{ if (mp.files?.[0]){ S.mockPhoto = await resizeImageToDataURL(mp.files[0]); render(); } });
@@ -1475,15 +1616,22 @@ function playAreaHtml(){
   const rate = st.exchange_minutes_per_point || 1;
   const balance = balanceOf(S.childId);
   if (!S.play){
+    const startCost = (S.gameMinutes || 0) * rate;
     return `<div class="card">
-      <p style="margin:0;font-weight:800">何分あそぶ？</p>
-      <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.7rem">
-        ${GAME_PRESETS.map(m=>{
-          const cost = m*rate;
-          return `<button type="button" class="btn btn-plain" style="min-height:44px" data-play-start="${m}" ${balance<cost?"disabled":""}>${m}分<span style="font-size:.75rem;color:var(--dim)">${cost}pt</span></button>`;
-        }).join("")}
+      <div style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:center">
+        ${GAME_PRESETS.map(m=>`<button type="button" class="btn" style="min-height:44px;${S.gameMinutes===m?"background:var(--accent);color:#fff":"background:var(--surface);color:var(--text)"}" data-play-minutes="${m}">${m}分</button>`).join("")}
+        <label style="display:flex;align-items:center;gap:.3rem;border-radius:999px;background:var(--surface);padding:.3rem .9rem;min-height:44px">
+          <span style="font-size:.85rem;font-weight:700;color:var(--dim)">その他</span>
+          <input id="playCustom" type="number" min="1" class="inp inp-num" style="width:4rem;min-height:36px" value="${GAME_PRESETS.includes(S.gameMinutes)?"":S.gameMinutes}">
+          <span style="font-size:.85rem;font-weight:700;color:var(--dim)">分</span>
+        </label>
       </div>
-      <p style="margin:.6rem 0 0;font-size:.85rem;font-weight:700;color:var(--dim)">終わっても自動で延長されます（割増 +${st.extension_surcharge_percent}%）。残りポイントは ${Math.max(0,balance)} pt。</p>
+      <p style="margin:.8rem 0 0;font-weight:800">${starSvg(20)} ${startCost}ポイント分遊べます<span style="color:var(--dim)">（残り${Math.max(0, balance - startCost)}）</span></p>
+      ${S.justPlayed ? `<div class="pop-in" style="margin-top:.8rem;border-radius:14px;background:var(--surface);padding:1rem;text-align:center">
+        <div style="display:flex;justify-content:center">${mascotHtml(currentChild(), 56, "crown")}</div>
+        <p style="margin:.4rem 0 0"><span style="font-size:1.5rem;font-weight:800;color:var(--accent)">Roblox ${S.justPlayed.minutes}分</span><span style="display:block;font-weight:800">遊んだよ！（${S.justPlayed.points}ポイント使用）</span></p>
+      </div>` : ""}
+      <button type="button" class="btn" style="width:100%;min-height:56px;font-size:1.25rem;margin-top:.8rem;background:var(--accent);color:#fff" id="playStartBtn">${starSvg(24)} Roblox ${S.gameMinutes}分 スタート！ ${starSvg(24)}</button>
     </div>`;
   }
   return `<div class="card" style="border-color:var(--accent)">
@@ -1512,7 +1660,7 @@ function playAreaHtml(){
         return `<button type="button" class="btn btn-plain" style="min-height:44px" data-play-add="${m}">+${m}分<span style="font-size:.75rem;color:var(--dim)">${cost}pt</span></button>`;
       }).join("")}
     </div>
-    <button type="button" class="btn btn-deep" style="width:100%;margin-top:1rem" id="playEnd">おわる</button>
+    <button type="button" class="btn" style="width:100%;margin-top:1rem;min-height:52px;font-size:1.1rem;background:var(--accent);color:#fff" id="playEnd">終わる</button>
   </div>`;
 }
 function updatePlayDom(){
@@ -1564,7 +1712,11 @@ function updatePlayDom(){
   }
 }
 function bindPlayButtons(){
-  document.querySelectorAll("[data-play-start]").forEach(b=>b.addEventListener("click", ()=>startPlay(+b.getAttribute("data-play-start"))));
+  document.querySelectorAll("[data-play-minutes]").forEach(b=>b.addEventListener("click", ()=>{ S.gameMinutes = +b.getAttribute("data-play-minutes"); S.justPlayed = null; render(); }));
+  const pc = document.getElementById("playCustom");
+  if (pc) pc.addEventListener("change", ()=>{ const v = Math.floor(+pc.value); if (Number.isFinite(v) && v>0){ S.gameMinutes = v; S.justPlayed = null; render(); } });
+  const ps = document.getElementById("playStartBtn");
+  if (ps) ps.addEventListener("click", ()=>{ S.justPlayed = null; startPlay(S.gameMinutes); });
   document.querySelectorAll("[data-play-add]").forEach(b=>b.addEventListener("click", ()=>addPlayTime(+b.getAttribute("data-play-add"))));
   const end = document.getElementById("playEnd");
   if (end) end.addEventListener("click", endPlay);
@@ -1575,6 +1727,7 @@ function bindPlayTab(){ bindPlayButtons(); bindCalendar(); }
 function renderCalendar(){
   const today = todayKey();
   if (!S.calCursor) S.calCursor = today.slice(0,7);
+  if (!S.selDay) S.selDay = today;
   const [cy, cm] = S.calCursor.split("-").map(Number);
   const firstDow = new Date(Date.UTC(cy, cm-1, 1)).getUTCDay();
   const dim = new Date(Date.UTC(cy, cm, 0)).getUTCDate();
@@ -1587,40 +1740,68 @@ function renderCalendar(){
     if (l.points>0) e.earned += l.points; else e.spent += -l.points;
     perDay.set(k, e);
   }
+  const monthPrefix = `${cy}-${String(cm).padStart(2,"0")}`;
+  let mEarned = 0, mSpent = 0;
+  for (const [k, e] of perDay){ if (k.startsWith(monthPrefix)){ mEarned += e.earned; mSpent += e.spent; } }
   let cells = "";
   for (let i=0;i<firstDow;i++) cells += `<span></span>`;
   for (let d=1; d<=dim; d++){
     const k = dkey(cy, cm, d);
     const e = perDay.get(k);
+    const kind = dayKindOf(k);
+    const dColor = (kind==="sunday"||kind==="holiday") ? "var(--pink-deep)" : kind==="saturday" ? "var(--mint)" : "var(--text)";
     cells += `<button type="button" class="cal-cell ${S.selDay===k?"sel":""}" data-day="${k}">
-      <span class="d" style="${k===today?"color:var(--pink-deep)":""}">${d}</span>
-      ${e && e.earned?`<span class="e" style="display:block">+${e.earned}pt</span>`:""}
-      ${e && e.spent?`<span class="sp" style="display:block">-${e.spent}pt</span>`:""}
+      <span class="d" style="color:${dColor};${k===today?"text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:2px":""}">${d}</span>
+      ${e && e.earned?`<span class="e" style="display:block">+${e.earned}</span>`:""}
+      ${e && e.spent?`<span class="sp" style="display:block">-${e.spent}</span>`:""}
     </button>`;
   }
-  const selEntries = S.selDay ? S.ledger.filter(l=>{
+  const sel = S.selDay;
+  const selE = perDay.get(sel) || {earned:0, spent:0};
+  const selKind = dayKindOf(sel);
+  const selKindLabel = selKind==="holiday" ? "祝日" : selKind==="sunday" ? "日曜" : selKind==="saturday" ? "土曜" : "";
+  const selEntries = S.ledger.filter(l=>{
     if (l.child_id!==S.childId) return false;
     const p = jstParts(new Date(l.occurred_at));
-    return dkey(p.y,p.m,p.d)===S.selDay;
-  }) : [];
-  return `<section style="margin-top:2rem" aria-label="カレンダー">
+    return dkey(p.y,p.m,p.d)===sel;
+  });
+  const selTasks = S.tasks.filter(t=>t.child_id===S.childId && t.date===sel && t.status==="承認済み");
+  const selStudies = S.studies.filter(t=>t.child_id===S.childId && t.date===sel && t.status==="承認済み");
+  const studyMin = selTasks.reduce((s,t)=>s+(t.target_minutes||0),0) + selStudies.reduce((s,t)=>s+(t.minutes||0),0);
+  let gameMin = 0;
+  for (const l of selEntries){ if (l.points<0){ const m = /(\d+)分/.exec(l.memo||""); if (m) gameMin += +m[1]; } }
+  return `<section style="margin-top:2rem" aria-label="ポイントカレンダー">
     ${sectionTitle("カレンダー")}
     <div style="display:flex;align-items:center;justify-content:space-between;margin-top:.6rem">
       <button type="button" class="btn btn-plain" style="min-height:40px" id="calPrev">← 前の月</button>
       <p style="margin:0;font-weight:800;font-size:1.1rem">${cy}年${cm}月</p>
       <button type="button" class="btn btn-plain" style="min-height:40px" id="calNext">次の月 →</button>
     </div>
-    <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:.3rem;margin-top:.5rem">
-      ${WEEKDAY_LABELS.map((w,i)=>`<span style="text-align:center;font-size:.75rem;font-weight:800;color:${i===0?"var(--accent)":i===6?"var(--mint)":"var(--dim)"}">${w}</span>`).join("")}
-      ${cells}
+    <p style="margin:.5rem 0 0;text-align:center;font-size:.9rem;font-weight:700;color:var(--dim)">獲得 <span style="color:var(--gold-text)">+${mEarned}</span> / 消費 <span style="color:var(--accent)">-${mSpent}</span> ポイント</p>
+    <div class="card" style="margin-top:.6rem">
+      <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:.3rem">
+        ${WEEKDAY_LABELS.map((w,i)=>`<span style="text-align:center;font-size:.75rem;font-weight:800;color:${i===0?"var(--pink-deep)":i===6?"var(--mint)":"var(--dim)"}">${w}</span>`).join("")}
+        ${cells}
+      </div>
     </div>
-    ${S.selDay ? `<div class="card" style="margin-top:.8rem">
-      <p style="margin:0;font-weight:800">${formatMonthDay(S.selDay)}</p>
-      ${selEntries.length===0 ? `<p style="margin:.4rem 0 0;font-size:.9rem;color:var(--dim)">記録なし</p>` :
-        selEntries.map(l=>`<p style="margin:.4rem 0 0;font-size:.9rem;font-weight:700">
-          <span style="color:${l.points>=0?"var(--gold-text)":"var(--accent)"};font-weight:800">${l.points>=0?"+":""}${l.points}pt</span>
-          ${esc(l.kind)}${l.memo?` ${esc(l.memo)}`:""}</p>`).join("")}
-    </div>` : ""}
+    <div style="margin-top:1rem">
+      <p style="margin:0;font-weight:800;font-size:1rem">${formatMonthDay(sel)}${selKindLabel?`<span class="chip" style="margin-left:.5rem;background:var(--surface-2);color:var(--pink-deep)">${selKindLabel}</span>`:""}${sel===today?`<span style="margin-left:.5rem;font-size:.85rem;font-weight:700;color:var(--dim)">今日</span>`:""}</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.5rem;text-align:center">
+        <div style="border-radius:14px;background:var(--surface);padding:.7rem .5rem">
+          <p style="margin:0;font-size:1.25rem;font-weight:800;color:var(--gold-text)">+${selE.earned}<span style="font-size:.85rem"> pt</span></p>
+          <p style="margin:0;font-size:.75rem;font-weight:700;color:var(--dim)">獲得・勉強${studyMin}分</p>
+        </div>
+        <div style="border-radius:14px;background:var(--surface);padding:.7rem .5rem">
+          <p style="margin:0;font-size:1.25rem;font-weight:800;color:var(--accent)">-${selE.spent}<span style="font-size:.85rem"> pt</span></p>
+          <p style="margin:0;font-size:.75rem;font-weight:700;color:var(--dim)">消費・ゲーム${gameMin}分</p>
+        </div>
+      </div>
+      ${selEntries.length===0 && selTasks.length===0 ? `<p style="margin:.6rem 0 0;font-size:.9rem;color:var(--dim)">記録なし</p>` : `
+      <div style="margin-top:.6rem;display:flex;flex-direction:column;gap:.5rem">
+        ${selTasks.map(t=>`<div class="task" ${tintStyle(t.subject)} style="display:flex;align-items:center;justify-content:space-between;gap:.8rem"><span style="font-weight:700">${esc(headline(t))}<span style="margin-left:.5rem;font-size:.85rem;font-weight:700;color:var(--dim)">${t.target_minutes ?? 0}分</span></span><span style="font-weight:800;color:var(--gold-text)">${starSvg(16)}+0</span></div>`).join("")}
+        ${selEntries.map(l=>`<div class="task" style="display:flex;align-items:center;justify-content:space-between;gap:.8rem"><span style="font-weight:700">${l.points<0?"Roblox":esc(l.kind)}<span style="margin-left:.5rem;font-size:.85rem;font-weight:700;color:var(--dim)">${l.points<0?`${esc(l.memo||"")}遊んだ`:esc(l.memo||"")}</span></span><span style="font-weight:800;color:${l.points>=0?"var(--gold-text)":"var(--accent)"}">${starSvg(16)}${l.points>=0?"+":""}${l.points}</span></div>`).join("")}
+      </div>`}
+    </div>
   </section>`;
 }
 function bindCalendar(){
@@ -1693,26 +1874,6 @@ function renderParent(){
   let html = `<section style="margin-top:1.25rem" aria-label="承認待ち">
     <h2 class="sec-title">${mascotHtml(child, 32)}<span>承認待ち（${esc(child.name)}）</span>${starSvg(18)}</h2>
     ${S.msg.parent ? `<p class="msg pop-in" style="margin-top:.6rem">${esc(S.msg.parent)}</p>` : ""}
-    ${picks.length>0 ? `
-      <div class="card" style="margin-top:.8rem">
-        <p style="margin:0;font-size:.95rem;font-weight:800">子どもが選んだ確認待ち（${picks.length}件）</p>
-        <p style="margin:.3rem 0 0;font-size:.8rem;font-weight:700;color:var(--dim)">チェックしたタスクだけ承認されます（最初は全部選ぶ済み）。</p>
-        <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.7rem">
-          <button type="button" class="btn btn-mint" style="flex:1" id="approvePicks">一括承認</button>
-          <button type="button" class="btn btn-plain" id="picksAll">全部選ぶ</button>
-          <button type="button" class="btn btn-plain" id="picksNone">全部はずす</button>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:.5rem;margin-top:.7rem">
-        ${picks.map(t=>`
-          <div class="task" ${tintStyle(t.subject)} style="display:flex;align-items:center;gap:.5rem">
-            <label style="display:flex;align-items:center;gap:.5rem;flex:1;cursor:pointer;min-height:36px">
-              <input type="checkbox" class="big" data-pick-approve="${t.id}" checked>
-              <span style="font-size:.9rem;font-weight:700">${esc(headline(t))}<span style="color:var(--dim)"> ${subComment(t)?esc(subComment(t))+" ・ ":""}${t.target_minutes ?? 10}分</span></span>
-            </label>
-            <button type="button" class="btn btn-plain" style="min-height:36px;font-size:.85rem" data-reject-pick="${t.id}">却下</button>
-          </div>`).join("")}
-        </div>
-      </div>` : ""}
     ${pend.length===0 ? `<p style="margin-top:.6rem;font-size:.9rem;color:var(--dim)">承認待ちなし</p>` : `
       <div style="display:flex;flex-direction:column;gap:.5rem;margin-top:.8rem">
       ${pend.map(it=>{
@@ -1737,7 +1898,7 @@ function renderParent(){
           </div>
           <label style="display:flex;align-items:center;gap:.5rem;margin-top:.6rem;min-height:36px;cursor:pointer;font-size:.9rem;font-weight:700">
             <input type="checkbox" class="big" data-carry="${it.row.id}" ${S.carry[it.row.id]?"checked":""}>
-            明日も同じタスクを出す
+            明日も出す
           </label>` : ""}
           ${photo ? `<button type="button" class="btn ${checked?"btn-plain":"btn-gold"}" style="width:100%;margin-top:.6rem;font-size:.9rem" data-open-photo="${key}">
             ${checked ? "✓ 確認済み（もう一度開く）" : "写真を開いてポイントを確認する"}</button>` : ""}
@@ -1752,18 +1913,44 @@ function renderParent(){
   html += renderTaskManager() + renderSettings() + renderChildrenManager() + renderPinSettings();
   return html;
 }
+function picksCardHtml(){
+  const picks = pickPending(S.childId);
+  if (!picks.length) return "";
+  return `
+      <div class="card" style="margin-top:.8rem">
+        <p style="margin:0;font-size:.95rem;font-weight:800">子どもが選んだ確認待ち（${picks.length}件）</p>
+        <p style="margin:.3rem 0 0;font-size:.8rem;font-weight:700;color:var(--dim)">チェックしたタスクだけ承認されます（最初は全部選ぶ済み）。</p>
+        <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.7rem">
+          <button type="button" class="btn btn-mint" style="flex:1" id="approvePicks">一括承認</button>
+          <button type="button" class="btn btn-plain" id="picksAll">全部選ぶ</button>
+          <button type="button" class="btn btn-plain" id="picksNone">全部はずす</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:.5rem;margin-top:.7rem">
+        ${picks.map(t=>`
+          <div class="task" ${tintStyle(t.subject)} style="display:flex;align-items:center;gap:.5rem">
+            <label style="display:flex;align-items:center;gap:.5rem;flex:1;cursor:pointer;min-height:36px">
+              <input type="checkbox" class="big" data-pick-approve="${t.id}" checked>
+              <span style="font-size:.9rem;font-weight:700">${esc(headline(t))}<span style="color:var(--dim)"> ${subComment(t)?esc(subComment(t))+" ・ ":""}${t.target_minutes ?? 10}分</span></span>
+            </label>
+            <button type="button" class="btn btn-plain" style="min-height:36px;font-size:.85rem" data-reject-pick="${t.id}">却下</button>
+          </div>`).join("")}
+        </div>
+      </div>`;
+}
 function renderTaskManager(){
   const child = currentChild();
   const today = todayKey();
   const pickedMap = new Map(S.tasks.filter(t=>t.date===today && t.task_pool_id).map(t=>[String(t.task_pool_id), t.status]));
   return `<section style="margin-top:2rem" aria-label="タスク管理">
     <h2 class="sec-title">${mascotHtml(child, 32, "star")}<span>タスク管理（${esc(child.name)}）</span>${starSvg(18)}</h2>
+    ${picksCardHtml()}
     <div class="card" style="margin-top:.7rem">
       <p style="margin:0;font-size:.95rem;font-weight:800">タスクを登録する</p>
       <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.7rem;align-items:center">
         <select id="poolSubject" class="inp">
           ${SUBJECTS.map(su=>`<option value="${su}">${su}</option>`).join("")}
         </select>
+        <span style="font-size:.85rem;font-weight:800;color:var(--dim)">期限</span>
         <input id="poolDue" type="date" class="inp">
       </div>
       <p id="poolDueNote" style="margin:.4rem 0 0;font-size:.85rem;font-weight:700;color:var(--dim)"></p>
@@ -1772,8 +1959,10 @@ function renderTaskManager(){
       <input id="poolName" type="text" class="inp" style="width:100%;margin-top:.6rem" placeholder="名前（空欄でもOK）">
       <button type="button" class="btn btn-gold" id="poolAdd" style="width:100%;margin-top:.6rem">登録</button>
     </div>
-    <div style="display:flex;flex-direction:column;gap:.5rem;margin-top:.8rem">
-    ${S.pool.length===0 ? `<p style="font-size:.9rem;color:var(--dim)">登録タスクなし</p>` : ""}
+    <div class="card" style="margin-top:.8rem">
+      <p style="margin:0;font-size:.95rem;font-weight:800">今日の分を選ぶ</p>
+    <div style="display:flex;flex-direction:column;gap:.5rem;margin-top:.7rem">
+    ${S.pool.length===0 ? `<p style="font-size:.9rem;color:var(--dim)">まだ登録がありません。</p>` : ""}
     ${sortTasks(S.pool).map(p=>{
       const pickedStatus = pickedMap.get(String(p.id));
       const picked = !!pickedStatus;
@@ -1819,6 +2008,7 @@ function renderTaskManager(){
       <button type="button" class="btn btn-plain" id="ppickClear">選択をクリア</button>
     </div>` : ""}
     </div>
+    </div>
   </section>`;
 }
 function ruleRows(kind, rules){
@@ -1828,10 +2018,11 @@ function ruleRows(kind, rules){
       <select class="inp ${isQuiz?"qr-subject":"hr-subject"}">
         ${SUBJECTS.map(su=>`<option value="${su}" ${su===r.subject?"selected":""}>${su}</option>`).join("")}
       </select>
+      ${isQuiz?"":`<span style="font-weight:800">偏差値</span>`}
       <input type="number" class="inp inp-num ${isQuiz?"qr-min":"hr-min"}" value="${isQuiz?r.minScore:r.minDeviation}" ${isQuiz?'min="0" max="100"':'min="0" max="100" step="0.1"'}>
-      <span style="font-weight:800">${isQuiz?"点以上":"以上で"}</span>
+      <span style="font-weight:800">${isQuiz?"点以上で":"以上で"}</span>
       <input type="number" class="inp inp-num ${isQuiz?"qr-bonus":"hr-bonus"}" value="${r.bonusPoints}" min="1" max="100">
-      <span style="font-weight:800">ポイント</span>
+      <span style="font-weight:800">ポイント追加</span>
       <button type="button" class="btn-ghost" data-rule-del="${kind}">削除</button>
     </div>`).join("");
 }
@@ -1929,8 +2120,9 @@ function renderChildrenManager(){
           <div style="display:flex;gap:.5rem;align-items:center">
             ${mascotHtml(c, 40)}
             <input type="text" class="inp" style="flex:1;min-width:0" data-child-name="${c.id}" value="${esc(c.name)}">
-            <button type="button" class="btn btn-mint" style="min-height:40px;font-size:.9rem;flex-shrink:0" data-child-rename="${c.id}">保存</button>
+            <button type="button" class="btn btn-mint" style="min-height:40px;font-size:.9rem;flex-shrink:0" data-child-rename="${c.id}">変更</button>
           </div>
+          <p style="margin:.4rem 0 0;font-size:.85rem;font-weight:700;color:var(--dim)">★${c.id===S.childId ? balanceOf(c.id) : (S.balanceByChild?.[c.id] ?? 0)}ポイント${(c.id===S.childId ? pendingItems(c.id).length : (S.pendingByChild?.[c.id] ?? 0))>0 ? ` ・ 確認待ち${c.id===S.childId ? pendingItems(c.id).length : S.pendingByChild[c.id]}件` : ""}${c.id===S.childId ? ` <span class="chip" style="background:var(--pink);color:#4a1030">表示中</span>` : ""}</p>
           <div style="display:flex;flex-wrap:wrap;gap:.8rem;align-items:center;margin-top:.6rem">
             <span style="font-size:.85rem;font-weight:800">背景の色</span>
             <span class="swatches">${THEME_COLORS.map(col=>`<button type="button" class="swatch ${(c.theme||{}).color===col.value || (!(c.theme||{}).color && col.value==="pink") ? "sel":""}" style="background:${col.swatch}" title="${col.label}" data-child-color="${c.id}:${col.value}"></button>`).join("")}</span>
@@ -1944,15 +2136,15 @@ function renderChildrenManager(){
         </div>`).join("")}
       ${S.children.length < MAX_CHILDREN ? `
         <div style="border-top:2px solid var(--surface-2);margin-top:.9rem;padding-top:.9rem;display:flex;gap:.5rem">
-          <input id="newChildName" type="text" class="inp" style="flex:1" placeholder="子どもの名前">
-          <button type="button" class="btn btn-gold" id="addChild">追加</button>
-        </div>` : `<p style="margin:.8rem 0 0;font-size:.85rem;font-weight:700;color:var(--dim)">子どもは2人までです</p>`}
+          <input id="newChildName" type="text" class="inp" style="flex:1" placeholder="例：千華">
+          <button type="button" class="btn btn-gold" id="addChild">子どもを追加</button>
+        </div>` : `<p style="margin:.8rem 0 0;font-size:.85rem;font-weight:700;color:var(--dim)">${MAX_CHILDREN}人までです。</p>`}
     </div>
   </section>`;
 }
 function renderPinSettings(){
   return `<section style="margin-top:2rem" aria-label="PIN設定">
-    <h2 class="sec-title">${mascotHtml(currentChild(), 32)}<span>PIN設定</span>${starSvg(18)}</h2>
+    <h2 class="sec-title">${mascotHtml(currentChild(), 32)}<span>保護者PIN</span>${starSvg(18)}</h2>
     <div class="card" style="margin-top:.7rem">
       ${S.pinHash ? `
         <p style="margin:0;font-size:.9rem;font-weight:700">PINは設定済みです。変えるときは新しい4桁を入れてください。</p>
@@ -1988,7 +2180,8 @@ function openPhotoModal(key){
       <div style="margin-top:.8rem;border-radius:14px;background:var(--surface-2);padding:.8rem">
         <p style="margin:0;display:flex;align-items:center;gap:.3rem;font-weight:800;color:var(--gold-text)">${starSvg(18)} 合計 ${info.points}ポイント</p>
         ${info.lines.map(l=>`<p style="margin:.3rem 0 0;font-size:.85rem;font-weight:700;color:var(--dim)">${esc(l)}</p>`).join("")}
-        ${it.type==="task" && it.row.handwriting_score!=null ? `<p style="margin:.4rem 0 0;font-weight:800">字のスコア：<span style="font-size:1.2rem;color:var(--pink-deep)">${it.row.handwriting_score}点</span>${it.row.handwriting_score >= S.settings.handwriting_threshold ? " ていねいに書けたね！" : ""}</p>` : ""}
+        ${it.type==="task" && it.row.handwriting_score!=null ? `<p style="margin:.4rem 0 0;font-weight:800">字のスコア：<span style="font-size:1.2rem;color:var(--pink-deep)">${it.row.handwriting_score}点</span><span style="margin-left:.5rem;font-size:.85rem">${it.row.handwriting_score >= S.settings.handwriting_threshold ? "基準クリア" : "基準未満"}</span></p>` : ""}
+        ${it.type==="task" && it.row.handwriting_score==null && photo ? `<p style="margin:.4rem 0 0;font-size:.9rem;font-weight:700;color:var(--dim)">字のスコアなし</p>` : ""}
         ${it.type==="task" && it.row.handwriting_comment ? `<p style="margin:.3rem 0 0;font-size:.9rem;color:var(--dim)">${esc(it.row.handwriting_comment)}</p>` : ""}
         ${it.type==="task" && subComment(it.row) ? `<p style="margin:.3rem 0 0;font-size:.9rem;font-weight:700">${esc(subComment(it.row))}</p>` : ""}
       </div>
