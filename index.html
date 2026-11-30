@@ -19,7 +19,7 @@
 [data-theme="noa"]{--bg:#ffeef6;--surface-2:#ffd9ec;--text:#5c2340;--dim:#a85a80;--border:#ffabd2;--accent:#ff5d7e;--pink:#ff8fb8;--pink-deep:#f0568c}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
-body{background:var(--bg);color:var(--text);font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;-webkit-font-smoothing:antialiased}
+body{background:var(--bg);color:var(--text);font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
 button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
 button:disabled{opacity:.5;cursor:default}
 input,select{font-family:inherit;color:var(--text)}
@@ -206,6 +206,7 @@ const del = (table, filter)=>api(`${table}?${filter}`,{method:"DELETE"});
 const eq = (col,val)=>`${col}=eq.${encodeURIComponent(val)}`;
 
 /* ================= 状態 ================= */
+let poolSelectedCategory = "";
 let S = {
   children: [], childId: null, settings: null, pinHash: null, pinUnlocked: false,
   pool: [], tasks: [], ledger: [], tests: [], mocks: [], studies: [], plays: [],
@@ -396,6 +397,7 @@ async function loadAll(){
   S.children = await sel("children","order=sort_order.asc,created_at.asc");
   const pinRows = await sel("app_settings", eq("key","parent_pin"));
   S.pinHash = pinRows[0]?.value?.hash ?? null;
+  S.pinUnlocked = !!S.pinHash && (()=>{ try { return localStorage.getItem("mbpPinHash") === S.pinHash; } catch { return false; } })();
   const saved = (()=>{ try { return localStorage.getItem("minna-child-id"); } catch { return null; } })();
   if (!S.childId || !S.children.some(c=>c.id===S.childId)){
     S.childId = (saved && S.children.some(c=>c.id===saved)) ? saved : (S.children[0]?.id ?? null);
@@ -734,7 +736,7 @@ function refreshPoolNote(){
   note.textContent = auto ? `空欄なら ${formatMonthDay(auto)} が期限` : "空欄なら期限なし";
 }
 function refreshPoolDetailInputs(){
-  const cat = document.getElementById("poolCategory")?.value || "";
+  const cat = poolSelectedCategory;
   const wrap = document.getElementById("poolDetailWrap");
   if (!wrap) return;
   if (cat==="テキスト" || cat==="漢字"){
@@ -747,20 +749,34 @@ function refreshPoolDetailInputs(){
       <span style="font-weight:800">回</span>`;
   } else wrap.innerHTML = "";
 }
+function poolChipHtml(c){
+  const on = poolSelectedCategory === c;
+  return `<button type="button" data-pool-cat="${c}" style="min-height:40px;border-radius:999px;padding:.3rem 1rem;font-size:.9rem;font-weight:700;cursor:pointer;border:2px solid ${on?"var(--pink)":"var(--border)"};background:${on?"var(--pink)":"var(--surface-2)"};color:${on?"#4a1030":"var(--text)"}">${c===""?"区分なし":c}</button>`;
+}
+function setPoolCategory(c){
+  poolSelectedCategory = c;
+  document.querySelectorAll("[data-pool-cat]").forEach(b=>{
+    const on = b.getAttribute("data-pool-cat") === c;
+    b.style.background = on ? "var(--pink)" : "var(--surface-2)";
+    b.style.color = on ? "#4a1030" : "var(--text)";
+    b.style.borderColor = on ? "var(--pink)" : "var(--border)";
+  });
+  refreshPoolDetailInputs();
+}
 function refreshPoolCategories(){
   const subj = document.getElementById("poolSubject")?.value || "国語";
-  const catSel = document.getElementById("poolCategory");
-  if (!catSel) return;
+  const wrap = document.getElementById("poolCatChips");
+  if (!wrap) return;
   const cats = CATEGORIES[subj] || [];
-  catSel.innerHTML = cats.length
-    ? cats.map(c=>`<option value="${c}">${c}</option>`).join("")
-    : `<option value="">（区分なし）</option>`;
+  poolSelectedCategory = "";
+  wrap.innerHTML = cats.length ? ["", ...cats].map(c=>poolChipHtml(c)).join("") : "";
+  wrap.querySelectorAll("[data-pool-cat]").forEach(b=>b.addEventListener("click", ()=>setPoolCategory(b.getAttribute("data-pool-cat"))));
   refreshPoolDetailInputs();
   refreshPoolNote();
 }
 async function submitPoolTask(){
   const subject = document.getElementById("poolSubject").value;
-  const category = document.getElementById("poolCategory").value || null;
+  const category = poolSelectedCategory || null;
   const dueRaw = document.getElementById("poolDue").value;
   const name = document.getElementById("poolName").value.trim();
   const num = (id)=>{ const el = document.getElementById(id); const v = el ? +el.value : NaN; return Number.isFinite(v) && el.value!=="" ? Math.floor(v) : null; };
@@ -902,7 +918,7 @@ async function sha256hex(str){
 async function tryUnlock(){
   const pin = document.getElementById("pinInput").value;
   const hash = await sha256hex(pin);
-  if (hash === S.pinHash){ S.pinUnlocked = true; S.err = null; }
+  if (hash === S.pinHash){ S.pinUnlocked = true; S.err = null; try { localStorage.setItem("mbpPinHash", S.pinHash); } catch {} }
   else S.err = "PINが違います";
   render();
 }
@@ -914,13 +930,20 @@ async function savePin(){
     await api("app_settings", { method:"POST", prefer:"resolution=merge-duplicates,return=representation",
       body: { key:"parent_pin", value:{hash} } });
     S.pinHash = hash; S.pinUnlocked = true;
+    try { localStorage.setItem("mbpPinHash", hash); } catch {}
     setMsg("parent", "PINを設定しました");
   });
+}
+function lockNow(){
+  try { localStorage.removeItem("mbpPinHash"); } catch {}
+  S.pinUnlocked = false;
+  render();
 }
 async function clearPin(){
   await guard(async ()=>{
     await del("app_settings", eq("key","parent_pin"));
     S.pinHash = null;
+    try { localStorage.removeItem("mbpPinHash"); } catch {}
     setMsg("parent", "PINを解除しました");
   });
 }
@@ -1698,14 +1721,10 @@ function renderTaskManager(){
         <input id="poolDue" type="date" class="inp">
       </div>
       <p id="poolDueNote" style="margin:.4rem 0 0;font-size:.85rem;font-weight:700;color:var(--dim)"></p>
-      <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.6rem;align-items:center">
-        <select id="poolCategory" class="inp"></select>
-        <span id="poolDetailWrap" style="display:flex;gap:.4rem;align-items:center"></span>
-      </div>
-      <div style="display:flex;gap:.5rem;margin-top:.6rem">
-        <input id="poolName" type="text" class="inp" style="flex:1" placeholder="名前（空欄なら自動）">
-        <button type="button" class="btn btn-gold" id="poolAdd">登録</button>
-      </div>
+      <div id="poolCatChips" style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.6rem"></div>
+      <div id="poolDetailWrap" style="display:flex;gap:.4rem;align-items:center;margin-top:.6rem"></div>
+      <input id="poolName" type="text" class="inp" style="width:100%;margin-top:.6rem" placeholder="名前（空欄でもOK）">
+      <button type="button" class="btn btn-gold" id="poolAdd" style="width:100%;margin-top:.6rem">登録</button>
     </div>
     <div style="display:flex;flex-direction:column;gap:.5rem;margin-top:.8rem">
     ${S.pool.length===0 ? `<p style="font-size:.9rem;color:var(--dim)">登録タスクなし</p>` : ""}
@@ -1869,7 +1888,9 @@ function renderPinSettings(){
           <input id="newPin" type="password" inputmode="numeric" maxlength="4" class="inp" style="flex:1" placeholder="新しいPIN（4桁）">
           <button type="button" class="btn btn-gold" id="savePin">設定</button>
           <button type="button" class="btn btn-plain" id="clearPin">解除</button>
-        </div>`
+        </div>
+        <p style="margin:.7rem 0 0;font-size:.85rem;font-weight:700;color:var(--dim)">この端末では、一度入れると次から聞きません。</p>
+        <button type="button" class="btn btn-plain" style="margin-top:.5rem" id="lockNow">この端末をロックする</button>`
       : `
         <p style="margin:0;font-size:.9rem;font-weight:700">PINは未設定です。4桁の数字で設定できます。</p>
         <div style="display:flex;gap:.5rem;margin-top:.7rem">
@@ -1948,8 +1969,6 @@ function bindParent(){
     if (pd) pd.addEventListener("change", refreshPoolNote);
     refreshPoolCategories();
   }
-  const pc = document.getElementById("poolCategory");
-  if (pc) pc.addEventListener("change", refreshPoolDetailInputs);
   const padd = document.getElementById("poolAdd");
   if (padd) padd.addEventListener("click", submitPoolTask);
   document.querySelectorAll("[data-pool-update]").forEach(b=>b.addEventListener("click", ()=>updatePoolTask(b.getAttribute("data-pool-update"))));
@@ -2005,6 +2024,8 @@ function bindParent(){
   if (sp2) sp2.addEventListener("click", savePin);
   const cp = document.getElementById("clearPin");
   if (cp) cp.addEventListener("click", clearPin);
+  const ln = document.getElementById("lockNow");
+  if (ln) ln.addEventListener("click", lockNow);
 }
 function bindRuleDeletes(){
   document.querySelectorAll("[data-rule-del]").forEach(b=>{
