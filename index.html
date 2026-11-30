@@ -18,6 +18,8 @@
 [data-theme="purple"]{--bg:#f3efff;--surface-2:#e4ddff;--text:#352a5e;--dim:#7a6ba3;--border:#c3b3ff;--accent:#7c5cd6;--pink:#b79ffa;--pink-deep:#6a48c9}
 [data-theme="noa"]{--bg:#ffeef6;--surface-2:#ffd9ec;--text:#5c2340;--dim:#a85a80;--border:#ffabd2;--accent:#ff5d7e;--pink:#ff8fb8;--pink-deep:#f0568c}
 *{box-sizing:border-box}
+html,body{overflow-x:hidden;max-width:100%}
+input,select,textarea{min-width:0;max-width:100%}
 html,body{margin:0;padding:0}
 body{background:var(--bg);color:var(--text);font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
 button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
@@ -770,7 +772,7 @@ function refreshPoolCategories(){
   if (!wrap) return;
   const cats = CATEGORIES[subj] || [];
   poolSelectedCategory = "";
-  wrap.innerHTML = cats.length ? ["", ...cats].map(c=>poolChipHtml(c)).join("") : "";
+  wrap.innerHTML = cats.map(c=>poolChipHtml(c)).join("");
   wrap.querySelectorAll("[data-pool-cat]").forEach(b=>b.addEventListener("click", ()=>setPoolCategory(b.getAttribute("data-pool-cat"))));
   refreshPoolDetailInputs();
   refreshPoolNote();
@@ -826,12 +828,23 @@ async function submitPoolTask(){
   });
 }
 async function updatePoolTask(id){
+  const p = S.pool.find(x=>x.id===id);
   const nameEl = document.querySelector(`[data-pool-name="${id}"]`);
   const dueEl = document.querySelector(`[data-pool-due="${id}"]`);
+  const fromEl = document.querySelector(`[data-pool-from="${id}"]`);
+  const toEl = document.querySelector(`[data-pool-to="${id}"]`);
+  const roundEl = document.querySelector(`[data-pool-round="${id}"]`);
   await guard(async ()=>{
-    const body = { comment: nameEl ? (nameEl.value.trim() || null) : null, deadline: dueEl ? (dueEl.value || null) : null };
+    const name = nameEl ? (nameEl.value.trim() || null) : null;
+    let detail = p ? (p.detail ?? null) : null;
+    if (fromEl || toEl || roundEl){
+      const num = el => { if (!el || el.value==="") return null; const n = Math.floor(+el.value); return Number.isFinite(n) ? n : null; };
+      detail = detailFromInputs(p?.category, { from: num(fromEl), to: num(toEl), round: num(roundEl) });
+    }
+    const composed = p && (p.category || detail) ? [p.subject, p.category, detail].filter(Boolean).join(" ") : null;
+    const body = { comment: name, title: name || composed || (p ? p.title : null), detail, deadline: dueEl ? (dueEl.value || null) : null };
     await patch("task_pool", eq("id", id), body);
-    const p = S.pool.find(x=>x.id===id); if (p) Object.assign(p, body);
+    if (p) Object.assign(p, body);
     setMsg("parent", "更新しました");
   });
 }
@@ -885,7 +898,7 @@ function collectSettings(){
   });
   for (const subj of SUBJECTS){
     const days = [];
-    document.querySelectorAll(`[data-juku="${subj}"]`).forEach(b=>{ if (b.checked) days.push(+b.value); });
+    document.querySelectorAll("[data-juku-btn]").forEach(b=>{ const [su, d] = b.getAttribute("data-juku-btn").split(":"); if (su===subj && b.getAttribute("data-on")==="1") days.push(+d); });
     if (days.length) body.juku_weekdays[subj] = days.sort((a,b)=>a-b);
   }
   return body;
@@ -1778,13 +1791,21 @@ function renderTaskManager(){
           <button type="button" class="btn-ghost" data-pool-del="${p.id}">削除</button>
         </div>
         <div class="hidden" data-ppick-edit="${p.id}" style="margin-top:.5rem;display:flex;flex-wrap:wrap;gap:.4rem">
-          <input type="text" class="inp" style="flex:1;min-width:8rem" data-ppick-comment="${p.id}" placeholder="コメント" value="${esc(p.comment||"")}">
+          <input type="text" class="inp" style="flex:1;min-width:8rem" data-ppick-comment="${p.id}" placeholder="コメント" value="${esc(subComment(p)||"")}">
           <input type="date" class="inp" data-ppick-due="${p.id}" value="${p.deadline||""}">
         </div>
         <details style="margin-top:.4rem">
           <summary style="font-size:.85rem;font-weight:800;color:var(--pink-deep);cursor:pointer">更新</summary>
-          <div style="display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.5rem">
-            <input type="text" class="inp" style="flex:1;min-width:8rem" data-pool-name="${p.id}" value="${esc(p.comment||"")}" placeholder="名前">
+          <div style="display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.5rem;align-items:center">
+            <input type="text" class="inp" style="flex:1;min-width:8rem" data-pool-name="${p.id}" value="${esc(subComment(p)||"")}" placeholder="名前">
+            ${p.category==="テキスト" || p.category==="漢字" ? `
+              <input type="number" min="1" max="9999" class="inp inp-num" data-pool-from="${p.id}" value="${(p.detail||"").match(/\d+/g)?.[0]||""}" placeholder="${p.category==="テキスト"?"ページ":"はじめ"}">
+              <span style="font-weight:800">〜</span>
+              <input type="number" min="1" max="9999" class="inp inp-num" data-pool-to="${p.id}" value="${(p.detail||"").match(/\d+/g)?.[1]||""}" placeholder="おわり">` : ""}
+            ${p.category==="総問" || p.category==="計算" ? `
+              <span style="font-weight:800">第</span>
+              <input type="number" min="1" max="99" class="inp inp-num" data-pool-round="${p.id}" value="${(p.detail||"").match(/\d+/g)?.[0]||""}">
+              <span style="font-weight:800">回</span>` : ""}
             <input type="date" class="inp" data-pool-due="${p.id}" value="${p.deadline||""}">
             <button type="button" class="btn btn-mint" style="min-height:40px;font-size:.9rem" data-pool-update="${p.id}">保存</button>
           </div>
@@ -1890,8 +1911,8 @@ function renderSettings(){
       <div style="margin-top:1rem">
         <p style="margin:0;font-weight:800">塾の曜日（期限の自動設定）</p>
         ${SUBJECTS.map(su=>`
-          <div class="set-row"><span class="lab">${su}</span>
-            ${WEEKDAY_LABELS.map((w,d)=>`<label class="wd-check"><input type="checkbox" data-juku="${su}" value="${d}" ${(st.juku_weekdays?.[su]||[]).includes(d)?"checked":""}>${w}</label>`).join("")}
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:.25rem;margin-top:.5rem"><span style="width:3rem;flex-shrink:0;font-size:.9rem;font-weight:800">${su}</span>
+            ${WEEKDAY_LABELS.map((w,d)=>{ const on = (st.juku_weekdays?.[su]||[]).includes(d); return `<button type="button" data-juku-btn="${su}:${d}" data-on="${on?1:0}" style="width:2rem;min-height:36px;border-radius:999px;font-size:.9rem;font-weight:800;cursor:pointer;border:none;background:${on?"var(--pink-deep)":"var(--surface-2)"};color:${on?"#fff":"var(--dim)"}">${w}</button>`; }).join("")}
           </div>`).join("")}
       </div>
       <button type="button" class="btn btn-gold" style="width:100%;margin-top:1.2rem" id="saveSettings">保存</button>
@@ -1907,8 +1928,8 @@ function renderChildrenManager(){
         <div style="border-top:2px solid var(--surface-2);margin-top:.9rem;padding-top:.9rem">
           <div style="display:flex;gap:.5rem;align-items:center">
             ${mascotHtml(c, 40)}
-            <input type="text" class="inp" style="flex:1" data-child-name="${c.id}" value="${esc(c.name)}">
-            <button type="button" class="btn btn-mint" style="min-height:40px;font-size:.9rem" data-child-rename="${c.id}">保存</button>
+            <input type="text" class="inp" style="flex:1;min-width:0" data-child-name="${c.id}" value="${esc(c.name)}">
+            <button type="button" class="btn btn-mint" style="min-height:40px;font-size:.9rem;flex-shrink:0" data-child-rename="${c.id}">保存</button>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:.8rem;align-items:center;margin-top:.6rem">
             <span style="font-size:.85rem;font-weight:800">背景の色</span>
@@ -2038,6 +2059,12 @@ function bindParent(){
   /* 設定 */
   const ss = document.getElementById("saveSettings");
   if (ss) ss.addEventListener("click", saveSettings);
+  document.querySelectorAll("[data-juku-btn]").forEach(b=>b.addEventListener("click", ()=>{
+    const on = b.getAttribute("data-on")==="1";
+    b.setAttribute("data-on", on?"0":"1");
+    b.style.background = on ? "var(--surface-2)" : "var(--pink-deep)";
+    b.style.color = on ? "var(--dim)" : "#fff";
+  }));
   const addRule = (wrapId, kind)=>{
     const wrap = document.getElementById(wrapId);
     if (!wrap) return;
