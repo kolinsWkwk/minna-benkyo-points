@@ -828,12 +828,23 @@ async function submitPoolTask(){
   });
 }
 async function updatePoolTask(id){
+  const p = S.pool.find(x=>x.id===id);
   const nameEl = document.querySelector(`[data-pool-name="${id}"]`);
   const dueEl = document.querySelector(`[data-pool-due="${id}"]`);
+  const fromEl = document.querySelector(`[data-pool-from="${id}"]`);
+  const toEl = document.querySelector(`[data-pool-to="${id}"]`);
+  const roundEl = document.querySelector(`[data-pool-round="${id}"]`);
   await guard(async ()=>{
-    const body = { comment: nameEl ? (nameEl.value.trim() || null) : null, deadline: dueEl ? (dueEl.value || null) : null };
+    const name = nameEl ? (nameEl.value.trim() || null) : null;
+    let detail = p ? (p.detail ?? null) : null;
+    if (fromEl || toEl || roundEl){
+      const num = el => { if (!el || el.value==="") return null; const n = Math.floor(+el.value); return Number.isFinite(n) ? n : null; };
+      detail = detailFromInputs(p?.category, { from: num(fromEl), to: num(toEl), round: num(roundEl) });
+    }
+    const composed = p && (p.category || detail) ? [p.subject, p.category, detail].filter(Boolean).join(" ") : null;
+    const body = { comment: name, title: name || composed || (p ? p.title : null), detail, deadline: dueEl ? (dueEl.value || null) : null };
     await patch("task_pool", eq("id", id), body);
-    const p = S.pool.find(x=>x.id===id); if (p) Object.assign(p, body);
+    if (p) Object.assign(p, body);
     setMsg("parent", "更新しました");
   });
 }
@@ -1780,13 +1791,21 @@ function renderTaskManager(){
           <button type="button" class="btn-ghost" data-pool-del="${p.id}">削除</button>
         </div>
         <div class="hidden" data-ppick-edit="${p.id}" style="margin-top:.5rem;display:flex;flex-wrap:wrap;gap:.4rem">
-          <input type="text" class="inp" style="flex:1;min-width:8rem" data-ppick-comment="${p.id}" placeholder="コメント" value="${esc(p.comment||"")}">
+          <input type="text" class="inp" style="flex:1;min-width:8rem" data-ppick-comment="${p.id}" placeholder="コメント" value="${esc(subComment(p)||"")}">
           <input type="date" class="inp" data-ppick-due="${p.id}" value="${p.deadline||""}">
         </div>
         <details style="margin-top:.4rem">
           <summary style="font-size:.85rem;font-weight:800;color:var(--pink-deep);cursor:pointer">更新</summary>
-          <div style="display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.5rem">
-            <input type="text" class="inp" style="flex:1;min-width:8rem" data-pool-name="${p.id}" value="${esc(p.comment||"")}" placeholder="名前">
+          <div style="display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.5rem;align-items:center">
+            <input type="text" class="inp" style="flex:1;min-width:8rem" data-pool-name="${p.id}" value="${esc(subComment(p)||"")}" placeholder="名前">
+            ${p.category==="テキスト" || p.category==="漢字" ? `
+              <input type="number" min="1" max="9999" class="inp inp-num" data-pool-from="${p.id}" value="${(p.detail||"").match(/\d+/g)?.[0]||""}" placeholder="${p.category==="テキスト"?"ページ":"はじめ"}">
+              <span style="font-weight:800">〜</span>
+              <input type="number" min="1" max="9999" class="inp inp-num" data-pool-to="${p.id}" value="${(p.detail||"").match(/\d+/g)?.[1]||""}" placeholder="おわり">` : ""}
+            ${p.category==="総問" || p.category==="計算" ? `
+              <span style="font-weight:800">第</span>
+              <input type="number" min="1" max="99" class="inp inp-num" data-pool-round="${p.id}" value="${(p.detail||"").match(/\d+/g)?.[0]||""}">
+              <span style="font-weight:800">回</span>` : ""}
             <input type="date" class="inp" data-pool-due="${p.id}" value="${p.deadline||""}">
             <button type="button" class="btn btn-mint" style="min-height:40px;font-size:.9rem" data-pool-update="${p.id}">保存</button>
           </div>
