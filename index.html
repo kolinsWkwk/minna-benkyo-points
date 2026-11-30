@@ -418,6 +418,7 @@ async function loadChild(){
   ]);
   if (settingsRows[0]) S.settings = settingsRows[0];
   else S.settings = await ins("child_settings", defaultSettings(cid));
+  for (const t of tasks){ if (t.status === "未完了") t.status = "未完"; else if (t.status === "完了") t.status = "承認済み"; }
   S.pool = pool; S.tasks = tasks; S.ledger = ledger;
   S.tests = tests; S.mocks = mocks; S.studies = studies; S.plays = plays;
   await maybeCarryOver();
@@ -773,6 +774,37 @@ function refreshPoolCategories(){
   wrap.querySelectorAll("[data-pool-cat]").forEach(b=>b.addEventListener("click", ()=>setPoolCategory(b.getAttribute("data-pool-cat"))));
   refreshPoolDetailInputs();
   refreshPoolNote();
+}
+function refreshPpickSubmit(){
+  const btn = document.getElementById("ppickSubmit");
+  if (!btn) return;
+  const n = document.querySelectorAll("[data-ppick]:checked:not(:disabled)").length;
+  btn.textContent = n>0 ? `今日のリストに追加（${n}件）` : "今日のリストに追加";
+  btn.disabled = n===0;
+}
+async function submitParentPicks(){
+  const today = todayKey();
+  const rows = [];
+  document.querySelectorAll("[data-ppick]:checked:not(:disabled)").forEach(box=>{
+    const pid = box.getAttribute("data-ppick");
+    const p = S.pool.find(x=>String(x.id)===pid);
+    if (!p) return;
+    const cEl = document.querySelector(`[data-ppick-comment="${pid}"]`);
+    const dEl = document.querySelector(`[data-ppick-due="${pid}"]`);
+    rows.push({
+      child_id: S.childId, date: today, task_pool_id: p.id,
+      title: p.title, subject: p.subject, category: p.category ?? null, detail: p.detail ?? null,
+      status: "未完", target_minutes: 10,
+      deadline: dEl ? (dEl.value || null) : (p.deadline ?? null),
+      is_auto: false, comment: cEl ? (cEl.value.trim() || null) : (p.comment ?? null),
+      photo_path: null,
+    });
+  });
+  if (!rows.length) return;
+  await guard(async ()=>{
+    for (const r of rows) S.tasks.push(await ins("today_tasks", r));
+    setMsg("parent", "今日のリストに追加しました");
+  });
 }
 async function submitPoolTask(){
   const subject = document.getElementById("poolSubject").value;
@@ -1710,6 +1742,7 @@ function renderParent(){
 function renderTaskManager(){
   const child = currentChild();
   const today = todayKey();
+  const pickedMap = new Map(S.tasks.filter(t=>t.date===today && t.task_pool_id).map(t=>[String(t.task_pool_id), t.status]));
   return `<section style="margin-top:2rem" aria-label="タスク管理">
     <h2 class="sec-title">${mascotHtml(child, 32, "star")}<span>タスク管理（${esc(child.name)}）</span>${starSvg(18)}</h2>
     <div class="card" style="margin-top:.7rem">
@@ -1728,14 +1761,25 @@ function renderTaskManager(){
     </div>
     <div style="display:flex;flex-direction:column;gap:.5rem;margin-top:.8rem">
     ${S.pool.length===0 ? `<p style="font-size:.9rem;color:var(--dim)">登録タスクなし</p>` : ""}
-    ${sortTasks(S.pool).map(p=>`
+    ${sortTasks(S.pool).map(p=>{
+      const pickedStatus = pickedMap.get(String(p.id));
+      const picked = !!pickedStatus;
+      return `
       <div class="task" ${tintStyle(p.subject)}>
         <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:.5rem">
-          <div style="min-width:0">
-            <p class="headline" style="margin:0">${esc(headline(p))}</p>
-            <p class="sub">${subComment(p)?esc(subComment(p)):""}${p.deadline?` ・ 期限 ${formatMonthDayOnly(p.deadline)}`:""}</p>
-          </div>
+          <label style="display:flex;align-items:flex-start;gap:.6rem;flex:1;min-width:0;${picked?"":"cursor:pointer"}">
+            <input type="checkbox" class="big" data-ppick="${p.id}" style="margin-top:.2rem" ${picked?"checked disabled":""}>
+            <span style="min-width:0">
+              <span class="headline">${esc(headline(p))}</span>
+              <span class="sub" style="display:block">${subComment(p)?esc(subComment(p)):""}${p.deadline?` ・ 期限 ${formatMonthDayOnly(p.deadline)}`:""}</span>
+            </span>
+            ${picked?`<span class="chip" style="background:var(--mint);color:#07304a">${pickedStatus==="確認待ち"?"確認待ち":"リスト入り"}</span>`:""}
+          </label>
           <button type="button" class="btn-ghost" data-pool-del="${p.id}">削除</button>
+        </div>
+        <div class="hidden" data-ppick-edit="${p.id}" style="margin-top:.5rem;display:flex;flex-wrap:wrap;gap:.4rem">
+          <input type="text" class="inp" style="flex:1;min-width:8rem" data-ppick-comment="${p.id}" placeholder="コメント" value="${esc(p.comment||"")}">
+          <input type="date" class="inp" data-ppick-due="${p.id}" value="${p.deadline||""}">
         </div>
         <details style="margin-top:.4rem">
           <summary style="font-size:.85rem;font-weight:800;color:var(--pink-deep);cursor:pointer">更新</summary>
@@ -1745,7 +1789,14 @@ function renderTaskManager(){
             <button type="button" class="btn btn-mint" style="min-height:40px;font-size:.9rem" data-pool-update="${p.id}">保存</button>
           </div>
         </details>
-      </div>`).join("")}
+      </div>`;
+    }).join("")}
+    ${S.pool.length>0 ? `
+    <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.3rem">
+      <button type="button" class="btn btn-mint" style="flex:1" id="ppickSubmit" disabled>今日のリストに追加</button>
+      <button type="button" class="btn btn-plain" id="ppickAll">全部選ぶ</button>
+      <button type="button" class="btn btn-plain" id="ppickClear">選択をクリア</button>
+    </div>` : ""}
     </div>
   </section>`;
 }
@@ -1971,6 +2022,17 @@ function bindParent(){
   }
   const padd = document.getElementById("poolAdd");
   if (padd) padd.addEventListener("click", submitPoolTask);
+  document.querySelectorAll("[data-ppick]").forEach(box=>box.addEventListener("change", ()=>{
+    const edit = document.querySelector(`[data-ppick-edit="${box.getAttribute("data-ppick")}"]`);
+    if (edit) edit.classList.toggle("hidden", !box.checked);
+    refreshPpickSubmit();
+  }));
+  const ppAll = document.getElementById("ppickAll");
+  if (ppAll) ppAll.addEventListener("click", ()=>{ document.querySelectorAll("[data-ppick]:not(:disabled)").forEach(b=>{ b.checked = true; b.dispatchEvent(new Event("change")); }); });
+  const ppClr = document.getElementById("ppickClear");
+  if (ppClr) ppClr.addEventListener("click", ()=>{ document.querySelectorAll("[data-ppick]:not(:disabled)").forEach(b=>{ b.checked = false; b.dispatchEvent(new Event("change")); }); });
+  const ppSub = document.getElementById("ppickSubmit");
+  if (ppSub) ppSub.addEventListener("click", submitParentPicks);
   document.querySelectorAll("[data-pool-update]").forEach(b=>b.addEventListener("click", ()=>updatePoolTask(b.getAttribute("data-pool-update"))));
   document.querySelectorAll("[data-pool-del]").forEach(b=>b.addEventListener("click", ()=>deletePoolTask(b.getAttribute("data-pool-del"))));
   /* 設定 */
