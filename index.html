@@ -328,7 +328,7 @@ function detailFromInputs(category, v){
 }
 function subjectRank(s){ const i = SUBJECTS.indexOf(s); return i===-1 ? SUBJECTS.length : i; }
 function sortTasks(list){
-  return [...list].sort((a,b)=> subjectRank(a.subject)-subjectRank(b.subject) || String(a.created_at||"").localeCompare(String(b.created_at||"")) || String(a.id).localeCompare(String(b.id)));
+  return [...list].sort((a,b)=> subjectRank(a.subject)-subjectRank(b.subject) || String(a.deadline||"9999-12-31").localeCompare(String(b.deadline||"9999-12-31")) || String(a.created_at||"").localeCompare(String(b.created_at||"")) || String(a.id).localeCompare(String(b.id)));
 }
 
 /* ================= 残高・集計 ================= */
