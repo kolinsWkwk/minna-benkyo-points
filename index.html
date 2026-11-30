@@ -1312,7 +1312,7 @@ function renderStudy(){
   const remainMin = remainList.reduce((s,t)=>s+(t.target_minutes||0),0);
   const remainPer = SUBJECTS.map(su=>({subject:su, minutes: remainList.filter(t=>t.subject===su).reduce((s,t)=>s+(t.target_minutes||0),0)})).filter(x=>x.minutes>0);
   const pickedPoolIds = new Set(S.tasks.filter(t=>t.date===today).map(t=>t.task_pool_id).filter(Boolean));
-  const pickable = S.pool.filter(p=>!pickedPoolIds.has(p.id));
+  const pickable = sortTasks(S.pool.filter(p=>!pickedPoolIds.has(p.id)));
   let html = `<section style="margin-top:1.25rem" aria-label="今日やることリスト">
     ${sectionTitle("今日やること")}
     ${S.msg.study ? `<p class="msg pop-in" style="margin-top:.6rem">${esc(S.msg.study)}</p>` : ""}
