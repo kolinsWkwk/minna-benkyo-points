@@ -736,7 +736,7 @@ async function deleteSet(setId){
 }
 /* ================= 語句データ ================= */
 function labelOfGokuSet(s){ return `${s.category} ${s.title}`; }
-function mapGokuSet(row){ return { id: row.id, category: row.category, title: row.title, createdAt: row.created_at }; }
+function mapGokuSet(row){ return { id: row.id, category: row.category, title: row.title, textbook: row.textbook ?? "", pages: row.pages ?? "", createdAt: row.created_at }; }
 function mapGokuItem(row){ return { id: row.id, setId: row.set_id, word: row.word, reading: row.reading, meaning: row.meaning, example: row.example }; }
 function mapGokuMistake(row){ return { id: row.id, kind: row.kind, word: row.word, reading: row.reading, meaning: row.meaning, example: row.example, setLabel: row.set_label, wrongCount: row.wrong_count, status: row.status, updatedAt: row.updated_at }; }
 async function loadGokuSets(){
@@ -782,7 +782,7 @@ async function resolveGokuMistake(id){
   refreshHomeData().catch(()=>{});
 }
 async function saveGokuSet(input){
-  const set = await ins("kanji_goku_sets", { category: input.category, title: input.title });
+  const set = await ins("kanji_goku_sets", { category: input.category, title: input.title, textbook: input.textbook || null, pages: input.pages || null });
   if (input.items.length) await api("kanji_goku_items", { method: "POST", prefer: "return=minimal", body: input.items.map((w, i)=>({ set_id: set.id, word: w.word, reading: w.reading, meaning: w.meaning, example: w.example, sort_order: i })) });
   return set.id;
 }
@@ -1039,7 +1039,7 @@ async function openHub(set){
   }
 }
 /* ================= バージョン管理（キャッシュ対策） ================= */
-const APP_VERSION = "2026.12.04.2";
+const APP_VERSION = "2026.12.04.3";
 function checkForUpdate(){
   try {
     if (sessionStorage.getItem("kanjiUpdateChecked") === APP_VERSION) return;
@@ -1109,8 +1109,9 @@ function homeHtml(){
         ${starDoodle("-right-2 -bottom-3 h-7 w-7", "var(--accent-blue)", "0.7s")}
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
-            <p class="text-sm font-bold text-[var(--dim)]">${esc(shownGoku.category)}・語句</p>
+            <p class="text-sm font-bold text-[var(--dim)]">${shownGoku.textbook ? esc(shownGoku.textbook) + " ・ " : ""}${esc(shownGoku.category)}・語句</p>
             <h1 class="font-display text-4xl font-bold text-[var(--text)]">${esc(shownGoku.title)}</h1>
+            ${shownGoku.pages ? `<p class="mt-1 text-sm font-bold text-[var(--dim)]">${esc(shownGoku.pages)}</p>` : ""}
           </div>
           ${randomKirbyHtml(S.homeKirby)}
         </div>
@@ -1162,8 +1163,9 @@ function homeHtml(){
   ${S.textbookFilter === "すべて" ? S.gokuSets.map((s)=>{
     const selected = shownGoku && s.id === shownGoku.id;
     return `<button type="button" data-action="select-goku" data-id="${s.id}" aria-label="${esc(s.title)}を選ぶ" aria-pressed="${!!selected}" class="stitch rounded-[var(--radius)] border bg-[var(--surface)] card-pop px-4 py-4 text-left ${selected ? "stitch-pink border-2 border-[var(--accent)]" : "border-[var(--border)]"}">
-      <p class="text-xs font-bold text-[var(--dim)]">${esc(s.category)}・語句</p>
+      <p class="text-xs font-bold text-[var(--dim)]">${s.textbook ? esc(s.textbook) + " ・ " : ""}${esc(s.category)}・語句</p>
       <h3 class="font-display mt-0.5 text-2xl font-bold text-[var(--text)]">${esc(s.title)}</h3>
+      ${s.pages ? `<p class="mt-0.5 text-sm font-bold text-[var(--dim)]">${esc(s.pages)}</p>` : ""}
     </button>`;
   }).join("") : ""}
   </div></section>`;
@@ -1209,7 +1211,7 @@ function homeHtml(){
           return `<li class="flex items-center justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5">
             <span class="min-w-0">
               <span class="block truncate text-base font-bold text-[var(--text)]">${esc(s.title)}</span>
-              <span class="text-xs text-[var(--dim)]">${esc(s.category)}・語句</span>
+              <span class="text-xs text-[var(--dim)]">${s.textbook ? esc(s.textbook) + " ・ " : ""}${esc(s.category)}・語句${s.pages ? " ・ " + esc(s.pages) : ""}</span>
             </span>
             <span class="flex shrink-0 flex-wrap gap-2">
               ${deleting
@@ -2648,11 +2650,12 @@ function bindGokuHub(){
 }
 /* ---------- 語句セット登録 ---------- */
 function initGokuRegister(){
-  S.greg = { category: "", title: "", items: [{ word: "", reading: "", meaning: "", example: "" }], error: null, saving: false };
+  S.greg = { category: "", title: "", textbook: "", pages: "", items: [{ word: "", reading: "", meaning: "", example: "" }], error: null, saving: false };
 }
 function gokuRegisterHtml(){
   const g = S.greg;
   const categories = [...new Set([...S.gokuSets.map((s)=>s.category), "三字熟語", "四字熟語", "ことわざ"])];
+  const textbooks = [...new Set([...S.gokuSets.map((s)=>s.textbook).filter(Boolean), "語句の知識2"])];
   let html = `<div class="flex flex-col gap-5">
     <div class="flex items-center justify-between">
       <h2 class="font-round text-xl font-bold text-[var(--text)]">新しい語句セットを登録</h2>
@@ -2667,6 +2670,15 @@ function gokuRegisterHtml(){
       <div>
         <label for="greg-title" class="${REG_LABEL_CLS}">セット名</label>
         <input id="greg-title" data-greg-field="title" value="${esc(g.title)}" placeholder="例：数字" class="${REG_INPUT_CLS}">
+      </div>
+      <div>
+        <label for="greg-textbook" class="${REG_LABEL_CLS}">教科書名</label>
+        <input id="greg-textbook" data-greg-field="textbook" list="goku-textbook-list" value="${esc(g.textbook)}" placeholder="例：語句の知識2" class="${REG_INPUT_CLS}">
+        <datalist id="goku-textbook-list">${textbooks.map((t)=>`<option value="${esc(t)}"></option>`).join("")}</datalist>
+      </div>
+      <div>
+        <label for="greg-pages" class="${REG_LABEL_CLS}">ページ範囲</label>
+        <input id="greg-pages" data-greg-field="pages" value="${esc(g.pages)}" placeholder="例：p.31〜32" class="${REG_INPUT_CLS}">
       </div>
     </div>
     <section aria-label="語句の編集">
@@ -2727,7 +2739,7 @@ function bindGokuRegister(){
     if (items.length === 0){ g.error = "語句が1つもありません。語句を追加してください。"; render(); return; }
     g.error = null; g.saving = true; render();
     try {
-      await saveGokuSet({ category, title, items });
+      await saveGokuSet({ category, title, textbook: g.textbook.trim(), pages: g.pages.trim(), items });
       goHome();
     } catch (e) {
       g.saving = false;
