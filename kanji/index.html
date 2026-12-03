@@ -737,7 +737,7 @@ async function deleteSet(setId){
 /* ================= 語句データ ================= */
 function labelOfGokuSet(s){ return `${s.category} ${s.title}`; }
 function mapGokuSet(row){ return { id: row.id, category: row.category, title: row.title, textbook: row.textbook ?? "", pages: row.pages ?? "", createdAt: row.created_at }; }
-function mapGokuItem(row){ return { id: row.id, setId: row.set_id, word: row.word, reading: row.reading, meaning: row.meaning, example: row.example }; }
+function mapGokuItem(row){ return { id: row.id, setId: row.set_id, word: row.word, reading: row.reading, meaning: row.meaning, example: row.example, groupLabel: row.group_label ?? "" }; }
 function mapGokuMistake(row){ return { id: row.id, kind: row.kind, word: row.word, reading: row.reading, meaning: row.meaning, example: row.example, setLabel: row.set_label, wrongCount: row.wrong_count, status: row.status, updatedAt: row.updated_at }; }
 async function loadGokuSets(){
   const rows = await sel("kanji_goku_sets", "order=id.desc");
@@ -783,7 +783,7 @@ async function resolveGokuMistake(id){
 }
 async function saveGokuSet(input){
   const set = await ins("kanji_goku_sets", { category: input.category, title: input.title, textbook: input.textbook || null, pages: input.pages || null });
-  if (input.items.length) await api("kanji_goku_items", { method: "POST", prefer: "return=minimal", body: input.items.map((w, i)=>({ set_id: set.id, word: w.word, reading: w.reading, meaning: w.meaning, example: w.example, sort_order: i })) });
+  if (input.items.length) await api("kanji_goku_items", { method: "POST", prefer: "return=minimal", body: input.items.map((w, i)=>({ set_id: set.id, word: w.word, reading: w.reading, meaning: w.meaning, example: w.example, group_label: w.groupLabel || null, sort_order: i })) });
   return set.id;
 }
 async function deleteGokuSet(setId){
@@ -1039,7 +1039,7 @@ async function openHub(set){
   }
 }
 /* ================= バージョン管理（キャッシュ対策） ================= */
-const APP_VERSION = "2026.12.04.3";
+const APP_VERSION = "2026.12.04.4";
 function checkForUpdate(){
   try {
     if (sessionStorage.getItem("kanjiUpdateChecked") === APP_VERSION) return;
@@ -2022,8 +2022,19 @@ function gokuHubHtml(){
 }
 /* ---------- 語句：書き写し ---------- */
 function gokuCopyParts(items){
+  if (items.length > 0 && items.every((it)=>it.groupLabel)){
+    const parts = [];
+    let start = 0;
+    for (let i = 1; i <= items.length; i++){
+      if (i === items.length || items[i].groupLabel !== items[start].groupLabel){
+        parts.push({ start, end: i, label: items[start].groupLabel });
+        start = i;
+      }
+    }
+    return parts;
+  }
   const parts = [];
-  for (let s = 0; s < items.length; s += 6) parts.push({ start: s, end: Math.min(items.length, s + 6) });
+  for (let s = 0; s < items.length; s += 6) parts.push({ start: s, end: Math.min(items.length, s + 6), label: null });
   return parts;
 }
 function initGokuCopy(){
@@ -2052,9 +2063,9 @@ function gokuCopyHtml(){
         ${sc.parts.map((p, i)=>{
           const partItems = g.items.slice(p.start, p.end);
           const allDone = partItems.length > 0 && partItems.every((it)=>sc.doneIds.has(it.id));
-          return `<button type="button" data-action="gc-part" data-index="${i}" aria-label="${p.start + 1}から${p.end}までを書き写す" class="font-round stitch stitch-pink rounded-[var(--radius)] border-2 bg-[var(--surface)] card-pop px-4 py-5 text-left ${allDone ? "border-[var(--accent)]" : "border-[var(--border)]"}" ${allDone ? `style="background-color:color-mix(in srgb, var(--accent) 8%, var(--surface))"` : ""}>
+          return `<button type="button" data-action="gc-part" data-index="${i}" aria-label="${p.label ? esc(p.label) + "を書き写す" : `${p.start + 1}から${p.end}までを書き写す`}" class="font-round stitch stitch-pink rounded-[var(--radius)] border-2 bg-[var(--surface)] card-pop px-4 py-5 text-left ${allDone ? "border-[var(--accent)]" : "border-[var(--border)]"}" ${allDone ? `style="background-color:color-mix(in srgb, var(--accent) 8%, var(--surface))"` : ""}>
             <span class="flex items-center justify-between gap-2">
-              <span class="text-xl font-bold text-[var(--text)]">${p.start + 1} 〜 ${p.end}</span>
+              <span class="text-xl font-bold text-[var(--text)]">${p.label ? esc(p.label) : `${p.start + 1} 〜 ${p.end}`}</span>
               ${allDone ? doneBadgeHtml() : ""}
             </span>
           </button>`;
@@ -2066,7 +2077,7 @@ function gokuCopyHtml(){
   if (!part) return `<div class="py-10 text-center"><div class="mt-4">${exitBtn}</div></div>`;
   const partItems = g.items.slice(part.start, part.end);
   const partDone = partItems.length > 0 && partItems.every((it)=>sc.doneIds.has(it.id));
-  const partLabel = `${part.start + 1} 〜 ${part.end}`;
+  const partLabel = part.label || `${part.start + 1} 〜 ${part.end}`;
   return `<div class="flex flex-col gap-4">
     <div class="flex items-center justify-between">
       ${exitBtn}
@@ -2173,16 +2184,26 @@ function gqFinish(){
   render();
 }
 /* ---------- 語句：穴埋め ---------- */
-function gokuBlankInfo(item){
-  const blanks = "□".repeat(Math.max(1, Array.from(item.word).length));
+function gokuBlankInfo(item, partial){
+  const chars = Array.from(item.word);
+  let blanks;
+  if (partial && chars.length >= 2){
+    /* 三字熟語の小テスト形式：最初か最後の一文字だけ見せて残りを□にする（問題ごとにランダム） */
+    blanks = Math.random() < 0.5
+      ? chars[0] + "□".repeat(chars.length - 1)
+      : "□".repeat(chars.length - 1) + chars[chars.length - 1];
+  } else {
+    blanks = "□".repeat(Math.max(1, chars.length));
+  }
   const idx = item.example.indexOf(item.word);
   if (idx < 0) return { sentence: null, target: blanks };
   return { sentence: item.example.slice(0, idx) + blanks + item.example.slice(idx + item.word.length), target: blanks };
 }
 function initGokuFill(){
   const g = S.goku;
+  const partial = !!(g.set && g.set.category === "三字熟語");
   g.screen = {
-    mode: "fill", phase: "solve", blanks: g.items.map(gokuBlankInfo),
+    mode: "fill", phase: "solve", blanks: g.items.map((item)=>gokuBlankInfo(item, partial)),
     checked: new Set(), shownMeanings: new Set(), peeked: new Set(),
     doneCorrect: 0, recorded: false,
   };
@@ -2285,7 +2306,7 @@ function buildGokuReviewChoices(target, pool, items){
 function initGokuFillReview(mistakes, title){
   return {
     mode: "reviewFill", title,
-    questions: mistakes.map((m)=>({ mistakeId: m.id, word: m.word, reading: m.reading, meaning: m.meaning, example: m.example, setLabel: m.setLabel, blank: gokuBlankInfo(m) })),
+    questions: mistakes.map((m)=>({ mistakeId: m.id, word: m.word, reading: m.reading, meaning: m.meaning, example: m.example, setLabel: m.setLabel, blank: gokuBlankInfo(m, !!(m.setLabel && m.setLabel.startsWith("三字熟語"))) })),
     allCount: mistakes.length, phase: "solve", round: 1,
     wrongIds: new Set(), peekedIds: new Set(), recorded: false,
   };
@@ -2650,7 +2671,7 @@ function bindGokuHub(){
 }
 /* ---------- 語句セット登録 ---------- */
 function initGokuRegister(){
-  S.greg = { category: "", title: "", textbook: "", pages: "", items: [{ word: "", reading: "", meaning: "", example: "" }], error: null, saving: false };
+  S.greg = { category: "", title: "", textbook: "", pages: "", items: [{ word: "", reading: "", meaning: "", example: "", half: "上" }], error: null, saving: false };
 }
 function gokuRegisterHtml(){
   const g = S.greg;
@@ -2677,8 +2698,8 @@ function gokuRegisterHtml(){
         <datalist id="goku-textbook-list">${textbooks.map((t)=>`<option value="${esc(t)}"></option>`).join("")}</datalist>
       </div>
       <div>
-        <label for="greg-pages" class="${REG_LABEL_CLS}">ページ範囲</label>
-        <input id="greg-pages" data-greg-field="pages" value="${esc(g.pages)}" placeholder="例：p.31〜32" class="${REG_INPUT_CLS}">
+        <label for="greg-pages" class="${REG_LABEL_CLS}">ページ（1ページ分）</label>
+        <input id="greg-pages" data-greg-field="pages" value="${esc(g.pages)}" placeholder="例：p.32" class="${REG_INPUT_CLS}">
       </div>
     </div>
     <section aria-label="語句の編集">
@@ -2706,6 +2727,13 @@ function gokuRegisterHtml(){
           <label for="g-ex-${i}" class="${REG_LABEL_CLS}">例文</label>
           <input id="g-ex-${i}" data-gkind="items" data-index="${i}" data-field="example" value="${esc(w.example)}" aria-label="語句${i + 1}の例文" class="${REG_INPUT_CLS}">
         </div>
+        <div class="flex items-center gap-2">
+          <span class="${REG_LABEL_CLS}">ページの位置</span>
+          ${["上", "下"].map((h)=>{
+            const active = (w.half === "下" ? "下" : "上") === h;
+            return `<button type="button" data-action="greg-half" data-index="${i}" data-value="${h}" aria-pressed="${active}" aria-label="語句${i + 1}の位置を${h}にする" class="font-round rounded-full px-4 py-1 text-sm font-bold ${active ? "bg-[var(--accent-blue)] text-white" : "border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"}">${h}</button>`;
+          }).join("")}
+        </div>
         ${rowShellClose("greg-del-item", i, `語句${i + 1}を削除`)}`).join("")}
       </div>
     </section>`;
@@ -2726,15 +2754,17 @@ function bindGokuRegister(){
     const row = g.items[Number(input.dataset.index)];
     if (row) row[input.dataset.field] = input.value;
   }));
-  on("greg-add-item", ()=>{ g.items.push({ word: "", reading: "", meaning: "", example: "" }); render(); });
+  on("greg-half", (b)=>{ const row = g.items[Number(b.dataset.index)]; if (row){ row.half = b.dataset.value === "下" ? "下" : "上"; render(); } });
+  on("greg-add-item", ()=>{ g.items.push({ word: "", reading: "", meaning: "", example: "", half: "上" }); render(); });
   on("greg-del-item", (b)=>{ g.items.splice(Number(b.dataset.index), 1); render(); });
   on("greg-save", async ()=>{
     const category = g.category.trim();
     const title = g.title.trim();
     if (!category){ g.error = "カテゴリを入力してください（例：三字熟語）"; render(); return; }
     if (!title){ g.error = "セット名を入力してください（例：数字）"; render(); return; }
+    const pageLabel = g.pages.trim();
     const items = g.items
-      .map((w)=>({ word: w.word.trim(), reading: w.reading.trim(), meaning: w.meaning.trim(), example: w.example.trim() }))
+      .map((w)=>({ word: w.word.trim(), reading: w.reading.trim(), meaning: w.meaning.trim(), example: w.example.trim(), groupLabel: pageLabel ? pageLabel + (w.half === "下" ? "下" : "上") : "" }))
       .filter((w)=>w.word);
     if (items.length === 0){ g.error = "語句が1つもありません。語句を追加してください。"; render(); return; }
     g.error = null; g.saving = true; render();
