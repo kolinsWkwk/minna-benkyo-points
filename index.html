@@ -1374,6 +1374,11 @@ function mascotHtml(child, size=64, equip="none"){
     return `<img src="${NOA_IMG}" alt="" class="mascot" width="${size}" height="${size}">`;
   return kirbySvg(size, equip);
 }
+function headingMascot(child, size=34, equip="none"){
+  /* 見出し・空状態などの左アイコンは能力イラストに統一し、汎用カービィは出さない（ノアは従来どおり表示） */
+  if (child && (child.theme||{}).character==="noa") return mascotHtml(child, size, equip);
+  return "";
+}
 function subjectEquip(subject){
   return { "国語":"book", "算数":"pencil", "理科":"flask", "宿題":"hat", "その他":"glasses" }[subject] || "none";
 }
@@ -1382,7 +1387,7 @@ function tintStyle(subject){
   return c ? ` style="background:color-mix(in srgb, ${c.color} ${c.pct}%, var(--surface))"` : "";
 }
 function sectionTitle(text, equip="none"){
-  return `<h2 class="sec-title">${mascotHtml(currentChild(), 34, equip)}<span>${esc(text)}</span>${starSvg(18)}${kirbyDecoImg("sec:" + text, 34)}</h2>`;
+  return `<h2 class="sec-title">${headingMascot(currentChild(), 34, equip)}<span>${esc(text)}</span>${starSvg(18)}${kirbyDecoImg("sec:" + text, 34)}</h2>`;
 }
 </script>
 <script>
@@ -1429,7 +1434,7 @@ function render(){
       <button type="button" class="btn btn-plain" id="topAddCancel">やめる</button>
     </div>
   </div>` : ""}
-  <section style="padding-top:1rem" aria-label="${POINTS_UI?"ポイント残高":"ステータス"}">
+  ${POINTS_UI ? `<section style="padding-top:1rem" aria-label="ポイント残高">
     <div class="card">
       <div style="display:flex;align-items:center;gap:1rem">
         ${mascotHtml(child, 92, "star")}
@@ -1454,7 +1459,7 @@ function render(){
         </div>
       </div>` : ""}
     </div>
-  </section>
+  </section>` : ""}
   ${renderTabs()}
   ${S.err ? `<p class="err" style="margin-top:.8rem">${esc(S.err)}</p>` : ""}
   ${S.tab==="study" ? renderStudy() : ""}
@@ -1514,13 +1519,12 @@ function renderStudy(){
   const classroomUrl = child && child.id==="69831007-3666-4ce4-a933-31fcaab03082" ? "https://classroom.google.com/c/ODU4NzY3NTA0NDUx" : "https://classroom.google.com/";
   let html = `<a href="https://kolinswkwk.github.io/minna-benkyo-points/kanji/" class="btn btn-deep" style="width:100%;min-height:52px;font-size:1.05rem;text-decoration:none;margin-top:1.25rem" aria-label="漢字・熟語テスト対策アプリを開く">漢字・熟語テスト対策</a>
   <a href="${classroomUrl}" target="_blank" rel="noopener" class="btn btn-deep" style="width:100%;min-height:52px;font-size:1.05rem;text-decoration:none;margin-top:.6rem" aria-label="Google Classroomを開く">クラスルーム</a>
-  <div style="display:flex;justify-content:center;margin-top:1rem">${kirbyDecoImg("studyTop", 84)}</div>
   <section style="margin-top:1.25rem" aria-label="今日やることリスト">
     ${sectionTitle("今日やること")}
     ${S.msg.study ? (S.completeFeedback ? `<p class="msg pop-in" style="margin-top:.6rem;display:flex;align-items:center;gap:.6rem">${kirbyDecoImg("fb:" + S.completeFeedback.taskId, 44)}<span>${esc(S.msg.study)}</span></p>` : `<p class="msg pop-in" style="margin-top:.6rem">${esc(S.msg.study)}</p>`) : ""}
     ${list.length===0 && picks.length===0 ? `
       <div style="margin-top:.6rem;display:flex;align-items:center;gap:.8rem;border-radius:14px;background:var(--surface);padding:.8rem">
-        ${mascotHtml(child, 56)}
+        ${headingMascot(child, 56)}
         <p style="margin:0;font-size:.9rem;color:var(--dim)">まだありません。下から選んでね（確認待ちになります）。</p>
         ${kirbyDecoImg("emptyToday", 56)}
       </div>` : ""}
@@ -1671,7 +1675,7 @@ function renderHistory(){
     ${sectionTitle("履歴")}
     ${rows.length===0 ? `
       <div style="margin-top:.6rem;display:flex;align-items:center;gap:.8rem;border-radius:14px;background:var(--surface);padding:.8rem">
-        ${mascotHtml(child, 56)}
+        ${headingMascot(child, 56)}
         <p style="margin:0;font-size:.9rem;color:var(--dim)">まだ記録がありません</p>
         ${kirbyDecoImg("emptyHistory", 56)}
       </div>` : `
@@ -1837,14 +1841,14 @@ function playAreaHtml(){
       </div>
       <p style="margin:.8rem 0 0;font-weight:800">${starSvg(20)} ${startCost}ポイント分遊べます<span style="color:var(--dim)">（残り${Math.max(0, balance - startCost)}）</span></p>
       ${S.justPlayed ? `<div class="pop-in" style="margin-top:.8rem;border-radius:14px;background:var(--surface);padding:1rem;text-align:center">
-        <div style="display:flex;justify-content:center;align-items:center;gap:.6rem">${mascotHtml(currentChild(), 56, "crown")}${kirbyDecoImg("justPlayed", 56)}</div>
+        <div style="display:flex;justify-content:center;align-items:center;gap:.6rem">${headingMascot(currentChild(), 56, "crown")}${kirbyDecoImg("justPlayed", 56)}</div>
         <p style="margin:.4rem 0 0"><span style="font-size:1.5rem;font-weight:800;color:var(--accent)">Roblox ${S.justPlayed.minutes}分</span><span style="display:block;font-weight:800">遊んだよ！（${S.justPlayed.points}ポイント使用）</span></p>
       </div>` : ""}
       <button type="button" class="btn" style="width:100%;min-height:56px;font-size:1.25rem;margin-top:.8rem;background:var(--accent);color:#fff" id="playStartBtn">${starSvg(24)} Roblox ${S.gameMinutes}分 スタート！ ${starSvg(24)}</button>
     </div>`;
   }
   return `<div class="card" style="border-color:var(--accent)">
-    <div style="display:flex;justify-content:center">${mascotHtml(currentChild(), 58, "star")}</div>
+    <div style="display:flex;justify-content:center">${headingMascot(currentChild(), 58, "star")}</div>
     <p id="playState" style="text-align:center;margin:.4rem 0 0;font-size:.9rem;font-weight:800;color:var(--accent)">プレイ中</p>
     <p id="playClock" style="text-align:center;margin:.2rem 0 0;font-size:3rem;font-weight:800;line-height:1">0:00</p>
     <p id="playNote" style="text-align:center;margin:.5rem 0 0;font-size:.9rem;font-weight:700;color:var(--dim)"></p>
@@ -2090,7 +2094,7 @@ function renderParent(){
   const pend = pendingItems(child.id);
   const picks = pickPending(child.id);
   let html = `<section style="margin-top:1.25rem" aria-label="承認待ち">
-    <h2 class="sec-title">${mascotHtml(child, 32)}<span>承認待ち（${esc(child.name)}）</span>${starSvg(18)}</h2>
+    <h2 class="sec-title">${headingMascot(child, 32)}<span>承認待ち（${esc(child.name)}）</span>${starSvg(18)}</h2>
     ${S.msg.parent ? `<p class="msg pop-in" style="margin-top:.6rem">${esc(S.msg.parent)}</p>` : ""}
     ${pend.length===0 ? `<p style="margin-top:.6rem;font-size:.9rem;color:var(--dim)">承認待ちなし</p>` : `
       <div style="display:flex;flex-direction:column;gap:.5rem;margin-top:.8rem">
@@ -2160,7 +2164,7 @@ function renderTaskManager(){
   const today = todayKey();
   const pickedMap = new Map(S.tasks.filter(t=>t.date===today && t.task_pool_id).map(t=>[String(t.task_pool_id), t.status]));
   return `<section style="margin-top:2rem" aria-label="タスク管理">
-    <h2 class="sec-title">${mascotHtml(child, 32, "star")}<span>タスク管理（${esc(child.name)}）</span>${starSvg(18)}</h2>
+    <h2 class="sec-title">${headingMascot(child, 32, "star")}<span>タスク管理（${esc(child.name)}）</span>${starSvg(18)}</h2>
     ${picksCardHtml()}
     <div class="card" style="margin-top:.7rem">
       <p style="margin:0;font-size:.95rem;font-weight:800">タスクを登録する</p>
@@ -2251,7 +2255,7 @@ function renderSettings(){
   const we = st.weekend_bonus || {percent:0, deadline:null};
   const mw = st.morning_window || {start_hour:5, end_hour:9};
   return `<section style="margin-top:2rem" aria-label="交換レート設定">
-    <h2 class="sec-title">${mascotHtml(child, 32)}<span>交換レート・ボーナス設定（${esc(child.name)}）</span>${starSvg(18)}</h2>
+    <h2 class="sec-title">${headingMascot(child, 32)}<span>交換レート・ボーナス設定（${esc(child.name)}）</span>${starSvg(18)}</h2>
     <div class="card" style="margin-top:.7rem">
       <div class="set-row"><span class="lab">勉強</span>
         <input id="setRateMin" type="number" min="1" max="120" class="inp inp-num" value="${st.study_rate_minutes}">
@@ -2330,7 +2334,7 @@ function renderSettings(){
 }
 function renderChildrenManager(){
   return `<section style="margin-top:2rem" aria-label="子どもの管理">
-    <h2 class="sec-title">${mascotHtml(currentChild(), 32)}<span>子どもの管理</span>${starSvg(18)}</h2>
+    <h2 class="sec-title">${headingMascot(currentChild(), 32)}<span>子どもの管理</span>${starSvg(18)}</h2>
     <div class="card" style="margin-top:.7rem">
       <p style="margin:0;font-size:.85rem;font-weight:700;color:var(--dim)">ポイント・タスク・設定は子どもごと。PINは家族共通です。</p>
       ${S.children.map(c=>`
@@ -2362,7 +2366,7 @@ function renderChildrenManager(){
 }
 function renderPinSettings(){
   return `<section style="margin-top:2rem" aria-label="PIN設定">
-    <h2 class="sec-title">${mascotHtml(currentChild(), 32)}<span>保護者PIN</span>${starSvg(18)}</h2>
+    <h2 class="sec-title">${headingMascot(currentChild(), 32)}<span>保護者PIN</span>${starSvg(18)}</h2>
     <div class="card" style="margin-top:.7rem">
       ${S.pinHash ? `
         <p style="margin:0;font-size:.9rem;font-weight:700">PINは設定済みです。変えるときは新しい4桁を入れてください。</p>
@@ -2384,7 +2388,7 @@ function renderPinSettings(){
 }
 function renderAccount(){
   return `<section style="margin-top:2rem" aria-label="アカウント">
-    <h2 class="sec-title">${mascotHtml(currentChild(), 32)}<span>アカウント</span>${starSvg(18)}</h2>
+    <h2 class="sec-title">${headingMascot(currentChild(), 32)}<span>アカウント</span>${starSvg(18)}</h2>
     <div class="card" style="margin-top:.7rem">
       <p style="margin:0;font-size:.9rem;font-weight:700">${authSession?.user?.email ? esc(authSession.user.email) + " でログイン中です。" : "ログイン中です。"}</p>
       <button type="button" class="btn btn-plain" style="margin-top:.7rem" id="logoutBtn">ログアウト</button>
