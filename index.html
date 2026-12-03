@@ -1447,16 +1447,12 @@ function render(){
       </div>
       ${POINTS_UI ? `<p style="margin:.8rem 0 0;font-size:1.25rem;font-weight:800">Roblox <span style="color:var(--accent)">${affordable}分</span> 遊べる！</p>` : ""}
       ${pend.length>0 ? `<p style="margin:.5rem 0 0"><span class="chip" style="background:var(--surface-2);color:var(--gold-text);font-size:.85rem;padding:.35rem .8rem">確認待ち ${pend.length}件${POINTS_UI&&pendPts>0?`（${pendPts}ポイント分）`:""}</span></p>` : ""}
-      <div style="display:grid;grid-template-columns:${POINTS_UI?"1fr 1fr":"1fr"};gap:.5rem;margin-top:1rem;text-align:center">
-        ${POINTS_UI ? `<div style="border-radius:14px;background:var(--surface-2);padding:.7rem .5rem">
+      ${POINTS_UI ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:1rem;text-align:center">
+        <div style="border-radius:14px;background:var(--surface-2);padding:.7rem .5rem">
           <p style="margin:0;font-size:1.5rem;font-weight:800">${todayGameMinutes(child.id)}<span style="font-size:.85rem">分</span></p>
           <p style="margin:0;font-size:.75rem;font-weight:700;color:var(--dim)">今日のゲーム</p>
-        </div>` : ""}
-        <div style="border-radius:14px;background:var(--surface-2);padding:.7rem .5rem">
-          <p style="margin:0;font-size:1.5rem;font-weight:800;color:var(--gold-text)">${streakDays(child.id)}<span style="font-size:.85rem">日</span></p>
-          <p style="margin:0;font-size:.75rem;font-weight:700;color:var(--dim)">連続勉強</p>
         </div>
-      </div>
+      </div>` : ""}
     </div>
   </section>
   ${renderTabs()}
@@ -1702,6 +1698,7 @@ function mockRuleLine(subject){
   return `<p style="margin:.5rem 0 0;font-size:.85rem;color:var(--dim)">${esc(subject)}は ${rules.map(r=>`偏差値${r.minDeviation}以上で +${r.bonusPoints}ポイント`).join(" / ")}</p>`;
 }
 function renderQuizSection(){
+  if (!POINTS_UI) return ""; /* ポイント運用停止中はセクションごと非表示（復活は POINTS_UI を true に戻すだけ） */
   const preview = (()=>{ const el = S.quizPreviewScore; return el; })();
   return `<section style="margin-top:2rem" aria-label="小テストの点数">
     ${sectionTitle("小テストの点数", subjectEquip(S.quizSubject))}
@@ -1724,6 +1721,7 @@ function renderQuizSection(){
   </section>`;
 }
 function renderMockSection(){
+  if (!POINTS_UI) return ""; /* ポイント運用停止中はセクションごと非表示（復活は POINTS_UI を true に戻すだけ） */
   return `<section style="margin-top:2rem" aria-label="模試の偏差値">
     ${sectionTitle("模試の偏差値", subjectEquip(S.mockSubject))}
     <div class="card" style="margin-top:.6rem">
@@ -1745,6 +1743,7 @@ function renderMockSection(){
   </section>`;
 }
 function renderStudySection(){
+  if (!POINTS_UI) return ""; /* ポイント運用停止中はセクションごと非表示（復活は POINTS_UI を true に戻すだけ） */
   const st = S.settings;
   const preview = computeStudyPoints(S.roomMinutes, st, todayKey(), jstParts(new Date()).hhmm);
   return `<section style="margin-top:2rem" aria-label="自習室">
