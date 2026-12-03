@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>漢字・熟語テスト対策</title>
@@ -1035,7 +1038,25 @@ async function openHub(set){
     S.hubLoading = false; S.hubError = true; render();
   }
 }
+/* ================= バージョン管理（キャッシュ対策） ================= */
+const APP_VERSION = "2026.12.04.2";
+function checkForUpdate(){
+  try {
+    if (sessionStorage.getItem("kanjiUpdateChecked") === APP_VERSION) return;
+    sessionStorage.setItem("kanjiUpdateChecked", APP_VERSION);
+    fetch(location.pathname + "?_chk=" + Date.now(), { cache: "no-store" })
+      .then((r)=>r.text())
+      .then((t)=>{
+        const m = t.match(/const APP_VERSION = "([^"]+)"/);
+        if (m && m[1] !== APP_VERSION){
+          location.replace(location.pathname + "?v=" + encodeURIComponent(m[1]));
+        }
+      })
+      .catch(()=>{});
+  } catch (e) {}
+}
 async function startApp(){
+  checkForUpdate();
   S.loading = true;
   S.view = "home";
   render();
@@ -1271,7 +1292,9 @@ function homeHtml(){
     </section>`;
     html += `</div>`;
   }
-  html += `</section></div>`;
+  html += `</section>`;
+  html += `<p class="text-center text-xs text-[var(--dim)]">バージョン ${APP_VERSION}</p>`;
+  html += `</div>`;
   return html;
 }
 function pinGateHtml(){
