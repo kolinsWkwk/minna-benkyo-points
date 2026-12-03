@@ -194,12 +194,18 @@ async function api(path, opts={}){
     method: opts.method || "GET",
     headers: {
       apikey: SB_KEY,
-      Authorization: `Bearer ${SB_KEY}`,
+      Authorization: `Bearer ${authSession?.access_token || SB_KEY}`,
       "Content-Type": "application/json",
       ...(opts.prefer ? {Prefer: opts.prefer} : {}),
     },
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
   });
+  if (res.status===401 && authSession?.access_token && !opts._retried){
+    if (await refreshAuth()) return api(path, {...opts, _retried:true});
+    clearAuthSession();
+    showGate("404");
+    throw new Error("ログインし直してください");
+  }
   if (!res.ok){
     let msg = `HTTP ${res.status}`;
     try { const j = await res.json(); msg = j.message || j.hint || msg; } catch {}
@@ -209,6 +215,168 @@ async function api(path, opts={}){
   const txt = await res.text();
   return txt ? JSON.parse(txt) : null;
 }
+/* ================= 認証（Supabase Auth） ================= */
+const SESSION_KEY = "mbpSession";
+let authSession = (()=>{ try { const j = JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); return (j && j.access_token) ? j : null; } catch { return null; } })();
+function saveAuthSession(j){
+  if (!j || !j.access_token){ clearAuthSession(); return; }
+  authSession = {
+    access_token: j.access_token,
+    refresh_token: j.refresh_token || authSession?.refresh_token || null,
+    expires_at: j.expires_at || (Math.floor(Date.now()/1000) + (j.expires_in || 3600)),
+    user: j.user || authSession?.user || null,
+  };
+  try { localStorage.setItem(SESSION_KEY, JSON.stringify(authSession)); } catch {}
+}
+function clearAuthSession(){ authSession = null; try { localStorage.removeItem(SESSION_KEY); } catch {} }
+async function authFetch(path, body){
+  const res = await fetch(`${SB_URL}/auth/v1/${path}`, {
+    method: "POST",
+    headers: { apikey: SB_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const j = await res.json().catch(()=>({}));
+  if (!res.ok){
+    let msg = j.error_description || j.msg || j.message || `HTTP ${res.status}`;
+    if (j.error==="invalid_grant" || j.error_code==="invalid_credentials") msg = "メールアドレスまたはパスワードが違います";
+    throw new Error(msg);
+  }
+  return j;
+}
+async function refreshAuth(){
+  if (!authSession?.refresh_token) return false;
+  try {
+    const j = await authFetch("token?grant_type=refresh_token", { refresh_token: authSession.refresh_token });
+    saveAuthSession(j);
+    return true;
+  } catch { return false; }
+}
+async function ensureAuth(){
+  if (!authSession?.access_token) return false;
+  const now = Math.floor(Date.now()/1000);
+  if (authSession.expires_at && authSession.expires_at - now > 120) return true;
+  return refreshAuth();
+}
+async function loginWithPassword(email, password){
+  const j = await authFetch("token?grant_type=password", { email, password });
+  saveAuthSession(j);
+  return j;
+}
+async function sendPasswordReset(email){
+  const rt = encodeURIComponent(location.origin + location.pathname);
+  await authFetch(`recover?redirect_to=${rt}`, { email });
+}
+async function updatePassword(newPassword){
+  const res = await fetch(`${SB_URL}/auth/v1/user`, {
+    method: "PUT",
+    headers: { apikey: SB_KEY, Authorization: `Bearer ${authSession.access_token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ password: newPassword }),
+  });
+  const j = await res.json().catch(()=>({}));
+  if (!res.ok) throw new Error(j.msg || j.message || `HTTP ${res.status}`);
+  return j;
+}
+async function logoutAuth(){
+  try {
+    await fetch(`${SB_URL}/auth/v1/logout`, { method: "POST", headers: { apikey: SB_KEY, Authorization: `Bearer ${authSession?.access_token || SB_KEY}` } });
+  } catch {}
+  clearAuthSession();
+}
+
+/* ================= ログインゲート（未ログイン時は404風） ================= */
+let gateMode = "404";
+let gateMsg = "";
+let gateInfo = "";
+function showGate(mode){
+  gateMode = mode || "404";
+  gateMsg = ""; gateInfo = "";
+  renderGate();
+}
+function renderGate(){
+  const app = document.getElementById("app");
+  const wrap = (inner)=>`<div style="position:fixed;inset:0;background:#fff;z-index:60;overflow:auto">${inner}</div>`;
+  if (gateMode==="404"){
+    app.innerHTML = wrap(`<div style="font-family:ui-monospace,Menlo,Consolas,monospace;color:#333;max-width:640px;margin:0 auto;padding:3rem 1.5rem">
+      <h1 style="font-size:2rem;font-weight:400;margin:0">404 Not Found</h1>
+      <p style="margin-top:1rem">The requested URL was not found on this server.</p>
+      <hr style="margin:2rem 0;border:none;border-top:1px solid #ccc">
+      <p style="font-size:.75rem"><a href="#" id="gateLoginLink" style="color:#999">login</a></p>
+    </div>`);
+    document.getElementById("gateLoginLink").addEventListener("click", (e)=>{ e.preventDefault(); gateMsg=""; gateInfo=""; gateMode="login"; renderGate(); });
+    return;
+  }
+  const form = (inner)=>wrap(`<div style="max-width:420px;margin:0 auto;padding:3rem 1.5rem"><div class="card">
+    ${gateInfo ? `<p style="margin:0 0 .8rem;font-size:.9rem;font-weight:700;color:var(--gold-text)">${esc(gateInfo)}</p>` : ""}
+    ${gateMsg ? `<p style="margin:0 0 .8rem;font-size:.9rem;font-weight:700;color:#c0392b">${esc(gateMsg)}</p>` : ""}
+    ${inner}
+  </div></div>`);
+  if (gateMode==="login"){
+    app.innerHTML = form(`
+      <p style="margin:0;font-weight:800">ログイン</p>
+      <input id="loginEmail" type="email" class="inp" placeholder="メールアドレス" autocomplete="username" style="width:100%;margin-top:.8rem">
+      <input id="loginPass" type="password" class="inp" placeholder="パスワード" autocomplete="current-password" style="width:100%;margin-top:.5rem">
+      <button type="button" class="btn btn-gold" id="loginGo" style="width:100%;margin-top:.9rem">ログイン</button>
+      <button type="button" class="btn btn-plain" id="gateForgot" style="width:100%;margin-top:.5rem">パスワードを忘れた</button>`);
+    const go = async ()=>{
+      const email = document.getElementById("loginEmail").value.trim();
+      const password = document.getElementById("loginPass").value;
+      if (!email || !password){ gateMsg = "メールアドレスとパスワードを入力してください"; renderGate(); return; }
+      try { await loginWithPassword(email, password); startApp(); }
+      catch (e) { gateMsg = e.message || "ログインできませんでした"; renderGate(); }
+    };
+    document.getElementById("loginGo").addEventListener("click", go);
+    document.getElementById("loginPass").addEventListener("keydown", (e)=>{ if (e.key==="Enter") go(); });
+    document.getElementById("gateForgot").addEventListener("click", ()=>{ gateMsg=""; gateInfo=""; gateMode="reset"; renderGate(); });
+    return;
+  }
+  if (gateMode==="reset"){
+    app.innerHTML = form(`
+      <p style="margin:0;font-weight:800">パスワードの再設定</p>
+      <p style="margin:.6rem 0 0;font-size:.9rem;font-weight:700;color:var(--dim)">登録したメールアドレスに、再設定用のリンクを送ります。</p>
+      <input id="resetEmail" type="email" class="inp" placeholder="メールアドレス" autocomplete="username" style="width:100%;margin-top:.8rem">
+      <button type="button" class="btn btn-gold" id="resetGo" style="width:100%;margin-top:.9rem">再設定メールを送る</button>
+      <button type="button" class="btn btn-plain" id="resetBack" style="width:100%;margin-top:.5rem">もどる</button>`);
+    document.getElementById("resetGo").addEventListener("click", async ()=>{
+      const email = document.getElementById("resetEmail").value.trim();
+      if (!email){ gateMsg = "メールアドレスを入力してください"; renderGate(); return; }
+      try { await sendPasswordReset(email); gateMsg=""; gateInfo="再設定メールを送りました。メール内のリンクから新しいパスワードを設定してください。"; renderGate(); }
+      catch (e) { gateMsg = e.message || "送信できませんでした"; renderGate(); }
+    });
+    document.getElementById("resetBack").addEventListener("click", ()=>{ gateMsg=""; gateInfo=""; gateMode="login"; renderGate(); });
+    return;
+  }
+  if (gateMode==="newpass"){
+    app.innerHTML = form(`
+      <p style="margin:0;font-weight:800">新しいパスワードの設定</p>
+      <input id="newPass1" type="password" class="inp" placeholder="新しいパスワード（6文字以上）" autocomplete="new-password" style="width:100%;margin-top:.8rem">
+      <input id="newPass2" type="password" class="inp" placeholder="もう一度入力" autocomplete="new-password" style="width:100%;margin-top:.5rem">
+      <button type="button" class="btn btn-gold" id="newPassGo" style="width:100%;margin-top:.9rem">パスワードを設定</button>`);
+    document.getElementById("newPassGo").addEventListener("click", async ()=>{
+      const p1 = document.getElementById("newPass1").value;
+      const p2 = document.getElementById("newPass2").value;
+      if (p1.length < 6){ gateMsg = "パスワードは6文字以上にしてください"; renderGate(); return; }
+      if (p1 !== p2){ gateMsg = "パスワードが一致しません"; renderGate(); return; }
+      try { await updatePassword(p1); startApp(); }
+      catch (e) { gateMsg = e.message || "設定できませんでした"; renderGate(); }
+    });
+    return;
+  }
+}
+
+/* ================= アプリ起動（ログイン後） ================= */
+let appStarted = false;
+async function startApp(){
+  try { await loadAll(); }
+  catch (e) { S.err = "読み込みに失敗しました：" + (e.message || e); }
+  render();
+  if (!appStarted){
+    appStarted = true;
+    /* 日付が変わったら自動で再読み込み */
+    let lastDay = todayKey();
+    setInterval(()=>{ const d = todayKey(); if (d!==lastDay){ lastDay = d; loadAll().then(render).catch(()=>{}); } }, 60000);
+  }
+}
+
 const sel = (table, params)=>api(`${table}?select=*&${params}`);
 const ins = async (table, body)=> (await api(table,{method:"POST",prefer:"return=representation",body}))[0];
 const patch = (table, filter, body)=>api(`${table}?${filter}`,{method:"PATCH",prefer:"return=representation",body});
@@ -1910,7 +2078,7 @@ function renderParent(){
       }).join("")}
       </div>`}
   </section>`;
-  html += renderTaskManager() + renderSettings() + renderChildrenManager() + renderPinSettings();
+  html += renderTaskManager() + renderSettings() + renderChildrenManager() + renderPinSettings() + renderAccount();
   return html;
 }
 function picksCardHtml(){
@@ -2164,6 +2332,15 @@ function renderPinSettings(){
     </div>
   </section>`;
 }
+function renderAccount(){
+  return `<section style="margin-top:2rem" aria-label="アカウント">
+    <h2 class="sec-title">${mascotHtml(currentChild(), 32)}<span>アカウント</span>${starSvg(18)}</h2>
+    <div class="card" style="margin-top:.7rem">
+      <p style="margin:0;font-size:.9rem;font-weight:700">${authSession?.user?.email ? esc(authSession.user.email) + " でログイン中です。" : "ログイン中です。"}</p>
+      <button type="button" class="btn btn-plain" style="margin-top:.7rem" id="logoutBtn">ログアウト</button>
+    </div>
+  </section>`;
+}
 function openPhotoModal(key){
   const [type, id] = key.split(":");
   const it = pendingItems(S.childId).find(x=>x.type===type && String(x.row.id)===id);
@@ -2308,6 +2485,8 @@ function bindParent(){
   if (cp) cp.addEventListener("click", clearPin);
   const ln = document.getElementById("lockNow");
   if (ln) ln.addEventListener("click", lockNow);
+  const lo = document.getElementById("logoutBtn");
+  if (lo) lo.addEventListener("click", async ()=>{ await logoutAuth(); location.reload(); });
 }
 function bindRuleDeletes(){
   document.querySelectorAll("[data-rule-del]").forEach(b=>{
@@ -2321,12 +2500,19 @@ function bindRuleDeletes(){
   const pos = [[6,12,26],[90,6,18],[84,46,20],[10,62,15],[45,88,22],[62,24,14],[26,38,19],[94,74,13],[36,56,16]];
   bg.innerHTML = pos.map(([l,t,s],i)=>`<span class="twinkle" style="left:${l}%;top:${t}%;font-size:${s}px;animation-delay:${i*0.3}s">★</span>`).join("");
   (async ()=>{
-    try { await loadAll(); }
-    catch (e) { S.err = "読み込みに失敗しました：" + (e.message || e); }
-    render();
-    /* 日付が変わったら自動で再読み込み */
-    let lastDay = todayKey();
-    setInterval(()=>{ const d = todayKey(); if (d!==lastDay){ lastDay = d; loadAll().then(render).catch(()=>{}); } }, 60000);
+    /* パスワード再設定リンクから戻った場合 */
+    const hash = location.hash || "";
+    if (hash.includes("type=recovery")){
+      const p = new URLSearchParams(hash.slice(1));
+      if (p.get("access_token")){
+        saveAuthSession({ access_token: p.get("access_token"), refresh_token: p.get("refresh_token"), expires_in: Number(p.get("expires_in")) || 3600 });
+      }
+      history.replaceState(null, "", location.pathname + location.search);
+      showGate("newpass");
+      return;
+    }
+    if (await ensureAuth()){ startApp(); return; }
+    showGate("404");
   })();
 })();
 </script>
