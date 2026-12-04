@@ -392,7 +392,7 @@ let S = {
   children: [], childId: null, settings: null, pinHash: null, pinUnlocked: false,
   pool: [], tasks: [], ledger: [], tests: [], mocks: [], studies: [], plays: [],
   tab: "study", calCursor: null, selDay: null,
-  msg: {}, err: null, photoMsg: {}, photoChecked: {}, carry: {}, hw: {},
+  msg: {}, err: null, photoMsg: {}, photoChecked: {}, carry: {}, hw: {}, fix: {},
   play: null, playTimer: null, checkTimer: null, checkDeadline: null,
   quizSubject: "国語", mockSubject: "国語", roomMinutes: 30, gameMinutes: 30, justPlayed: null,
   completeFeedback: null,
@@ -756,29 +756,35 @@ async function attachPhotoTo(table, id, file, column){
 /* ---- 小テスト・模試・自習室の記録 ---- */
 async function submitQuiz(){
   const scoreEl = document.getElementById("quizScore");
-  const score = Math.floor(+scoreEl.value);
-  if (!Number.isFinite(score) || score<0 || score>100){ S.err = "点数を入れてね（0〜100点）"; render(); return; }
+  const raw = scoreEl.value.trim();
+  const score = raw==="" ? null : Math.floor(+raw);
+  if (score===null && !S.quizPhoto){ S.err = "点数を入れるか、答案の写真を撮ってね"; render(); return; }
+  if (score!==null && (!Number.isFinite(score) || score<0 || score>100)){ S.err = "点数を入れてね（0〜100点）"; render(); return; }
   await guard(async ()=>{
     const row = await ins("mini_tests", {
       child_id: S.childId, date: todayKey(), subject: S.quizSubject,
       score, max_score: 100, photo_path: S.quizPhoto || null, status: "承認待ち",
     });
     S.tests.push(row); S.quizPhoto = null;
+    if (score===null){ setMsg("study", "記録したよ！点数は写真から読み取るね（確認待ち）"); return; }
     const pts = quizPoints(S.quizSubject, score, S.settings);
     setMsg("study", POINTS_UI && pts>0 ? `記録したよ！テストボーナス +${pts}ポイント` : "記録したよ！確認待ち");
   });
 }
 async function submitMock(){
   const devEl = document.getElementById("mockDeviation");
-  const deviation = Math.round((+devEl.value)*10)/10;
-  if (!Number.isFinite(deviation) || deviation<0 || deviation>100){ S.err = "偏差値を入れてね（0〜100）"; render(); return; }
+  const raw = devEl.value.trim();
+  const deviation = raw==="" ? null : Math.round((+raw)*10)/10;
+  if (deviation===null && !S.mockPhoto){ S.err = "偏差値を入れるか、結果の写真を撮ってね"; render(); return; }
+  if (deviation!==null && (!Number.isFinite(deviation) || deviation<0 || deviation>100)){ S.err = "偏差値を入れてね（0〜100）"; render(); return; }
   await guard(async ()=>{
-    const bonus = computeHensachiBonus(S.mockSubject, deviation, S.settings.hensachi_bonus_rules);
+    const bonus = deviation===null ? null : computeHensachiBonus(S.mockSubject, deviation, S.settings.hensachi_bonus_rules);
     const row = await ins("mock_exams", {
       child_id: S.childId, date: todayKey(), exam_name: "模試", subject: S.mockSubject,
       deviation, bonus_points: bonus, source_path: S.mockPhoto || null, status: "承認待ち",
     });
     S.mocks.push(row); S.mockPhoto = null;
+    if (deviation===null){ setMsg("study", "記録したよ！偏差値は写真から読み取るね（確認待ち）"); return; }
     setMsg("study", POINTS_UI && bonus>0 ? `記録したよ！偏差値ボーナス +${bonus}ポイント` : "記録したよ！確認待ち");
   });
 }
@@ -858,6 +864,13 @@ async function approveItem(type, id){
       await evalBonuses(t.child_id, t.date, t.subject);
     } else if (type==="test"){
       const t = S.tests.find(x=>x.id===id);
+      const fix = S.fix[id];
+      if (t.score==null && fix && fix.score!=="" && fix.score!=null && Number.isFinite(+fix.score)){
+        const v = Math.max(0, Math.min(100, Math.floor(+fix.score)));
+        await patch("mini_tests", eq("id", id), {score: v});
+        t.score = v;
+      }
+      if (t.score==null){ throw new Error("点数がまだ入っていません。写真の読み取りを待つか、点数を入れてください"); }
       const points = quizPoints(t.subject, t.score, S.settings);
       let ledgerId = null;
       if (points>0){
@@ -869,6 +882,14 @@ async function approveItem(type, id){
       t.status = "承認済み"; t.ledger_id = ledgerId;
     } else if (type==="mock"){
       const t = S.mocks.find(x=>x.id===id);
+      const fix = S.fix[id];
+      if (t.deviation==null && fix && fix.deviation!=="" && fix.deviation!=null && Number.isFinite(+fix.deviation)){
+        const v = Math.max(0, Math.min(100, Math.round((+fix.deviation)*10)/10));
+        const b = computeHensachiBonus(t.subject, v, S.settings.hensachi_bonus_rules);
+        await patch("mock_exams", eq("id", id), {deviation: v, bonus_points: b});
+        t.deviation = v; t.bonus_points = b;
+      }
+      if (t.deviation==null){ throw new Error("偏差値がまだ入っていません。写真の読み取りを待つか、偏差値を入れてください"); }
       const points = t.bonus_points || 0;
       let ledgerId = null;
       if (points>0){
@@ -1709,7 +1730,7 @@ function renderQuizSection(){
   return `<section style="margin-top:2rem" aria-label="小テストの点数">
     ${sectionTitle("小テストの点数", subjectEquip(S.quizSubject))}
     <div class="card" style="margin-top:.6rem">
-      <p style="margin:0;font-size:.85rem;font-weight:700;color:var(--dim)">小テストがあったときだけ、点数を入れてね（点数は自分で入力します）。${POINTS_UI?"ポイントは承認後に入ります。":""}</p>
+      <p style="margin:0;font-size:.85rem;font-weight:700;color:var(--dim)">小テストがあったときだけ、点数を入れてね。点数を入れなくても、答案の写真を撮れば写真から読み取ります（反映まで少し時間がかかります）。${POINTS_UI?"ポイントは承認後に入ります。":""}</p>
       <div style="margin-top:.7rem">${subjectChips(S.quizSubject, "data-quiz-subject")}</div>
       ${quizRuleLine(S.quizSubject)}
       <div style="margin-top:.7rem;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center">
@@ -1731,7 +1752,7 @@ function renderMockSection(){
   return `<section style="margin-top:2rem" aria-label="模試の偏差値">
     ${sectionTitle("模試の偏差値", subjectEquip(S.mockSubject))}
     <div class="card" style="margin-top:.6rem">
-      <p style="margin:0;font-size:.85rem;font-weight:700;color:var(--dim)">模試があったときだけ、偏差値を入れてね（数値は自分で入力します）。${POINTS_UI?"ポイントは承認後に入ります。":""}</p>
+      <p style="margin:0;font-size:.85rem;font-weight:700;color:var(--dim)">模試があったときだけ、偏差値を入れてね。偏差値を入れなくても、結果の写真を撮れば写真から読み取ります（反映まで少し時間がかかります）。${POINTS_UI?"ポイントは承認後に入ります。":""}</p>
       <div style="margin-top:.7rem">${subjectChips(S.mockSubject, "data-mock-subject")}</div>
       ${mockRuleLine(S.mockSubject)}
       <div style="margin-top:.7rem;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center">
@@ -2045,12 +2066,26 @@ function pendingCardPoints(it){
   const st = S.settings;
   if (it.type==="task") return { points: 0, lines: [] };
   if (it.type==="test"){
+    if (it.row.score==null){
+      return { points: 0, lines: [
+        it.row.score_read_status==="unreadable"
+          ? "写真から点数を読み取れませんでした。下で点数を入れてから承認してください"
+          : "写真から点数を読み取り中です（反映まで少し時間がかかります）。下で点数を入れて承認もできます",
+      ]};
+    }
     const rule = computeQuizBonus(it.row.subject, it.row.score, st.quiz_bonus_rules);
     return { points: quizPoints(it.row.subject, it.row.score, st), lines: [
       rule>0 ? `小テスト ${it.row.score}点 ・ ボーナス +${rule}` : `小テスト ${it.row.score}点 ・ 点数÷10で ${Math.round(it.row.score/10)}ポイント`,
     ]};
   }
   if (it.type==="mock"){
+    if (it.row.deviation==null){
+      return { points: 0, lines: [
+        it.row.score_read_status==="unreadable"
+          ? "写真から偏差値を読み取れませんでした。下で偏差値を入れてから承認してください"
+          : "写真から偏差値を読み取り中です（反映まで少し時間がかかります）。下で偏差値を入れて承認もできます",
+      ]};
+    }
     return { points: it.row.bonus_points || 0, lines: [
       `模試の偏差値 ${it.row.deviation}${(it.row.bonus_points||0)>0 ? ` ・ ボーナス +${it.row.bonus_points}` : "（対象外）"}`,
     ]};
@@ -2067,8 +2102,8 @@ function pendingCardPoints(it){
 function pendingCardTitle(it){
   const r = it.row;
   if (it.type==="task") return `${headline(r)} ${r.target_minutes ?? 10}分`;
-  if (it.type==="test") return `${r.subject}・小テスト ${r.score}点`;
-  if (it.type==="mock") return `${r.subject}・模試の偏差値 ${r.deviation}`;
+  if (it.type==="test") return r.score==null ? `${r.subject}・小テスト（写真から読み取り中）` : `${r.subject}・小テスト ${r.score}点`;
+  if (it.type==="mock") return r.deviation==null ? `${r.subject}・模試（写真から読み取り中）` : `${r.subject}・模試の偏差値 ${r.deviation}`;
   return `自習室 ${r.minutes}分`;
 }
 function pendingPhoto(it){
@@ -2122,6 +2157,18 @@ function renderParent(){
             <input type="checkbox" class="big" data-carry="${it.row.id}" ${S.carry[it.row.id]?"checked":""}>
             明日も出す
           </label>` : ""}
+          ${it.type==="test" && it.row.score==null ? `
+          <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.6rem;align-items:center">
+            <span style="font-size:.85rem;font-weight:800">点数</span>
+            <input type="number" min="0" max="100" class="inp inp-num" data-test-score="${it.row.id}" value="${esc((S.fix[it.row.id]||{}).score ?? "")}" placeholder="0〜100">
+            <span style="font-size:.85rem;font-weight:700;color:var(--dim)">写真の読み取りを待たずに承認できます</span>
+          </div>` : ""}
+          ${it.type==="mock" && it.row.deviation==null ? `
+          <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.6rem;align-items:center">
+            <span style="font-size:.85rem;font-weight:800">偏差値</span>
+            <input type="number" min="0" max="100" step="0.1" class="inp inp-num" data-mock-dev="${it.row.id}" value="${esc((S.fix[it.row.id]||{}).deviation ?? "")}" placeholder="55.0">
+            <span style="font-size:.85rem;font-weight:700;color:var(--dim)">写真の読み取りを待たずに承認できます</span>
+          </div>` : ""}
           ${photo ? `<button type="button" class="btn ${checked?"btn-plain":"btn-gold"}" style="width:100%;margin-top:.6rem;font-size:.9rem" data-open-photo="${key}">
             ${checked ? "✓ 確認済み（もう一度開く）" : "写真を開いてポイントを確認する"}</button>` : ""}
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.7rem">
@@ -2456,6 +2503,14 @@ function bindParent(){
   document.querySelectorAll("[data-hw-comment]").forEach(inp=>inp.addEventListener("change", ()=>{
     const id = inp.getAttribute("data-hw-comment");
     S.hw[id] = { ...(S.hw[id]||{}), comment: inp.value };
+  }));
+  document.querySelectorAll("[data-test-score]").forEach(inp=>inp.addEventListener("change", ()=>{
+    const id = inp.getAttribute("data-test-score");
+    S.fix[id] = { ...(S.fix[id]||{}), score: inp.value };
+  }));
+  document.querySelectorAll("[data-mock-dev]").forEach(inp=>inp.addEventListener("change", ()=>{
+    const id = inp.getAttribute("data-mock-dev");
+    S.fix[id] = { ...(S.fix[id]||{}), deviation: inp.value };
   }));
   /* タスク管理 */
   const ps = document.getElementById("poolSubject");
