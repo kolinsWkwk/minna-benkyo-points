@@ -1028,7 +1028,7 @@ const S = {
   parentOpen: false, parentUnlocked: false, confirmDeleteId: null, openMistakeId: null,
   pinGate: null, pinChange: null,
   hubSet: null, hubData: null, hubLoading: false, hubError: false,
-  screen: null, review: null, reg: null, tr: null,
+  screen: null, review: null, reg: null,
   gokuSets: [], gokuMistakes: [], selectedGokuId: null, confirmDeleteGokuId: null, openGokuMistakeId: null,
   goku: null, greg: null,
   testedKanjiIds: new Set(), testedGokuIds: new Set(), matomeKanjiCount: 0, matomeGokuCount: 0,
@@ -1049,7 +1049,6 @@ function render(){
   else if (S.view === "hub") inner = hubHtml();
   else if (S.view === "register") inner = registerHtml(false);
   else if (S.view === "append") inner = registerHtml(true);
-  else if (S.view === "testResult") inner = testResultHtml();
   else if (S.view === "review") inner = mistakeReviewHtml();
   else if (S.view === "reviewReading") inner = readingReviewHtml();
   else if (S.view === "reviewWriting") inner = mistakeReviewHtml();
@@ -1067,7 +1066,6 @@ function bindCurrent(){
   if (S.view === "home") bindHome();
   else if (S.view === "hub") bindHub();
   else if (S.view === "register" || S.view === "append") bindRegister();
-  else if (S.view === "testResult") bindTestResult();
   else if (S.view === "review" || S.view === "reviewWriting") bindMistakeReview();
   else if (S.view === "reviewReading") bindReadingReview();
   else if (S.view === "goku") bindGokuHub();
@@ -1088,7 +1086,7 @@ async function refreshHomeData(){
   if (S.selectedGokuId !== null && !gokuSets.some((s)=>s.id === S.selectedGokuId)) S.selectedGokuId = null;
 }
 function goHome(){
-  S.view = "home"; S.screen = null; S.review = null; S.reg = null; S.tr = null;
+  S.view = "home"; S.screen = null; S.review = null; S.reg = null;
   S.hubSet = null; S.hubData = null; S.bigDrill = null; S.goku = null; S.greg = null;
   S.matomeKanji = false;
   render();
@@ -1237,7 +1235,7 @@ function bindMatome(){
   on("matome-goku", ()=>openMatomeGoku());
 }
 /* ================= バージョン管理（キャッシュ対策） ================= */
-const APP_VERSION = "2026.12.04.6";
+const APP_VERSION = "2026.12.04.7";
 function checkForUpdate(){
   try {
     if (sessionStorage.getItem("kanjiUpdateChecked") === APP_VERSION) return;
@@ -1376,10 +1374,6 @@ function homeHtml(){
   if (S.parentOpen && !S.parentUnlocked) html += pinGateHtml();
   if (S.parentOpen && S.parentUnlocked){
     html += `<div class="flex flex-col gap-4">
-      <button type="button" data-action="open-test-result" aria-label="小テストの結果を写真で登録する" class="mt-3 w-full rounded-[var(--radius)] border-2 border-dashed border-[var(--accent)] bg-[var(--surface)] px-5 py-4 text-left">
-        <span class="font-round text-xl font-bold text-[var(--accent)]">📷 小テストの結果を写真で登録</span>
-        <span class="mt-0.5 block text-sm text-[var(--dim)]">採点済みの答案を撮ると、まちがえた問題が分かって「まちがい直し」に入ります</span>
-      </button>
       <section aria-label="セットの登録と管理">
         <h3 class="font-round text-lg font-bold text-[var(--text)]">セットの登録・管理</h3>
         <button type="button" data-action="open-register" aria-label="新しいセットを登録する" class="font-round mt-3 w-full rounded-full bg-[var(--accent)] btn-pop px-4 py-2.5 text-sm font-bold text-white">＋ 新しいセットを登録</button>
@@ -1618,7 +1612,6 @@ function bindHome(){
   });
   on("open-register", ()=>{ initRegister(null); S.view = "register"; render(); });
   on("open-append", (b)=>{ const s = S.sets.find((x)=>x.id === Number(b.dataset.id)); if (s){ initRegister(s); S.view = "append"; render(); } });
-  on("open-test-result", ()=>{ initTestResult(); S.view = "testResult"; render(); });
   on("confirm-delete", (b)=>{ S.confirmDeleteId = Number(b.dataset.id); render(); });
   on("cancel-delete", ()=>{ S.confirmDeleteId = null; render(); });
   on("delete-set", async (b)=>{
@@ -3564,7 +3557,7 @@ function initRegister(appendSet){
     mode: appendSet ? "append" : "create",
     set: appendSet || null,
     heading: appendSet ? `${labelOfSet(appendSet)} に問題を追加` : "新しいセットを登録",
-    phase: "photo",
+    phase: "editor",
     draft: { textbook: "", title: "", kanji: [], words: [], practice: [] },
     error: null, saving: false,
   };
@@ -3576,15 +3569,7 @@ function regHeaderHtml(heading){
   </div>`;
 }
 function registerHtml(){
-  const reg = S.reg;
-  if (reg.phase === "editor") return itemEditorHtml();
-  return `<div class="flex flex-col gap-4">
-    ${regHeaderHtml(reg.heading)}
-    <p class="text-base text-[var(--text)]">教材のページを写真に撮ると、漢字・熟語・練習問題を読み取ります（範囲は4ページまで）。保存する前に、確認・修正する画面が出ます。</p>
-    <button type="button" data-action="reg-photo" class="font-round rounded-full bg-[var(--accent)] btn-pop px-6 py-5 text-xl font-bold text-white">📷 写真を撮る・選ぶ</button>
-    <button type="button" data-action="reg-manual" class="font-round rounded-[var(--radius)] border-2 border-[var(--border)] bg-[var(--surface)] px-6 py-4 text-lg font-bold text-[var(--text)]">✎ 手で入力する</button>
-    ${reg.error ? `<p role="alert" class="rounded-lg bg-[var(--accent)] px-4 py-3 font-bold text-white">${esc(reg.error)}</p>` : ""}
-  </div>`;
+  return itemEditorHtml();
 }
 function rowShellOpen(removeAction, index, label){
   return `<div class="relative rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-3"><div class="flex flex-col gap-2">`;
@@ -3599,7 +3584,7 @@ function itemEditorHtml(){
   const textbooks = [...new Set(S.sets.map((s)=>s.textbook))];
   let html = `<div class="flex flex-col gap-5">
     ${regHeaderHtml(reg.heading)}
-    <p class="text-sm text-[var(--dim)]">読み取り結果を確認して、ちがうところは直してから保存してください。</p>`;
+    <p class="text-sm text-[var(--dim)]">入力した内容を確認して、ちがうところは直してから保存してください。</p>`;
   if (reg.mode === "create"){
     html += `<div class="flex flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
       <div>
@@ -3714,14 +3699,6 @@ function bindRegister(){
   if (!reg) return;
   const on = (action, fn)=>document.querySelectorAll(`[data-action="${action}"]`).forEach((b)=>b.addEventListener("click", ()=>fn(b)));
   on("reg-cancel", ()=>goHome());
-  if (reg.phase === "photo"){
-    on("reg-photo", ()=>{
-      reg.error = "読み取りに失敗しました：Web版では写真の自動読み取りは使えません。「✎ 手で入力する」から登録してください。";
-      render();
-    });
-    on("reg-manual", ()=>{ reg.phase = "editor"; reg.error = null; render(); });
-    return;
-  }
   document.querySelectorAll("[data-reg-field]").forEach((input)=>input.addEventListener("input", ()=>{
     reg.draft[input.dataset.regField] = input.value;
   }));
@@ -3762,173 +3739,6 @@ function bindRegister(){
   });
 }
 
-/* ================= 小テスト結果の登録 ================= */
-function initTestResult(){
-  S.tr = {
-    setId: S.sets[0]?.id ?? null,
-    phase: "select", items: [], printedScore: null, manual: false,
-    error: null, saving: false, savedWrongs: null,
-  };
-}
-function trSetLabel(){
-  const s = S.sets.find((x)=>x.id === S.tr.setId);
-  return s ? labelOfSet(s) : "";
-}
-function trScore(){
-  const tr = S.tr;
-  const total = tr.items.length;
-  const correct = tr.items.filter((i)=>i.isCorrect).length;
-  const computed = total > 0 ? Math.round((correct / total) * 100) : 0;
-  return { total, correct, computed, score: tr.printedScore ?? computed };
-}
-function testResultHtml(){
-  const tr = S.tr;
-  const { total, correct, computed, score } = trScore();
-  const wrongCount = total - correct;
-  if (tr.phase === "saved"){
-    return `<div class="flex flex-col items-center gap-4 py-10 text-center">
-      <p class="font-round text-xl font-bold text-[var(--text)]">小テストの結果を登録しました</p>
-      <p class="font-display text-5xl font-bold text-[var(--text)]">${score}<span class="text-xl"> 点</span></p>
-      <p class="text-base text-[var(--dim)]">${correct} / ${total} 問 せいかい${tr.savedWrongs > 0 ? `・まちがえた ${tr.savedWrongs} 件を「まちがい直し」に入れました` : "・まちがいはありませんでした"}</p>
-      <div class="mt-2 flex flex-wrap justify-center gap-3">
-        ${tr.savedWrongs > 0 ? `<button type="button" data-action="tr-open-review" class="font-round rounded-full bg-[var(--accent)] btn-pop px-6 py-3 text-base font-bold text-white">まちがい直しをひらく</button>` : ""}
-        <button type="button" data-action="tr-done" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-6 py-3 text-base font-bold text-[var(--text)]">もどる</button>
-      </div>
-    </div>`;
-  }
-  if (tr.phase === "confirm"){
-    return `<div class="flex flex-col gap-4">
-      <div class="flex items-center justify-between">
-        <h2 class="font-round text-xl font-bold text-[var(--text)]">小テストの結果を確認</h2>
-        <button type="button" data-action="tr-done" aria-label="キャンセル" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-1.5 text-sm font-bold text-[var(--text)]">← キャンセル</button>
-      </div>
-      <div class="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-4 text-center">
-        <p class="text-sm font-bold text-[var(--dim)]">${esc(trSetLabel())} 小テスト</p>
-        <p class="font-display mt-1 text-4xl font-bold text-[var(--text)]">${score}<span class="text-lg"> 点</span><span class="ml-3 text-lg font-bold text-[var(--dim)]">${correct} / ${total} 問 せいかい</span></p>
-        ${tr.printedScore !== null && tr.printedScore !== computed ? `<p class="mt-1 text-xs text-[var(--dim)]">※ 用紙の点数は${tr.printedScore}点でした（問題数から計算すると${computed}点）。点数は用紙の点数で登録します。</p>` : ""}
-      </div>
-      <p class="text-sm text-[var(--dim)]">○×がちがっていたら切り替えてください。正解・子どもの答えも直せます。×の問題は「まちがい直し」に登録されます。</p>
-      <ol class="flex flex-col gap-3">${tr.items.map((it, idx)=>`
-        <li class="stitch rounded-[var(--radius)] border-2 bg-[var(--surface)] px-4 py-4 ${it.isCorrect ? "border-[var(--border)]" : "border-[var(--accent)]"}">
-          <div class="flex items-start gap-3">
-            <span class="font-round mt-1 shrink-0 text-sm font-bold text-[var(--dim)]">(${it.number})</span>
-            <div class="min-w-0 flex-1">
-              <p class="font-display text-lg leading-relaxed text-[var(--text)]">${sentenceHtml(it.sentence, it.target, { below: it.correctAnswer ? `<span class="font-display mt-0.5 text-2xl font-bold text-[var(--text)]">${esc(it.correctAnswer)}</span>` : null })}</p>
-              ${tr.manual ? `<div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <div><label class="${REG_LABEL_CLS}">例文</label><input data-tr-index="${idx}" data-tr-field="sentence" value="${esc(it.sentence)}" class="${REG_INPUT_CLS}"></div>
-                <div><label class="${REG_LABEL_CLS}">下線部</label><input data-tr-index="${idx}" data-tr-field="target" value="${esc(it.target)}" class="${REG_INPUT_CLS}"></div>
-                <div><label class="${REG_LABEL_CLS}">読み（ひらがな）</label><input data-tr-index="${idx}" data-tr-field="reading" value="${esc(it.reading)}" class="${REG_INPUT_CLS}"></div>
-                <div><label class="${REG_LABEL_CLS}">語句</label><input data-tr-index="${idx}" data-tr-field="word" value="${esc(it.word)}" class="${REG_INPUT_CLS}"></div>
-              </div>` : ""}
-              <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <div>
-                  <label for="tr-ans-${idx}" class="${REG_LABEL_CLS}">正解${it.kind === "reading" ? "（読み）" : "（漢字）"}</label>
-                  <input id="tr-ans-${idx}" data-tr-index="${idx}" data-tr-field="correctAnswer" value="${esc(it.correctAnswer)}" aria-label="問題${it.number}の正解" class="${REG_INPUT_CLS} font-display font-bold">
-                </div>
-                <div>
-                  <label for="tr-child-${idx}" class="${REG_LABEL_CLS}">子どもの答え</label>
-                  <input id="tr-child-${idx}" data-tr-index="${idx}" data-tr-field="childAnswer" value="${esc(it.childAnswer)}" placeholder="（読み取れず）" aria-label="問題${it.number}の子どもの答え" class="${REG_INPUT_CLS}">
-                </div>
-              </div>
-            </div>
-            <div class="flex shrink-0 flex-col gap-1.5">
-              <button type="button" data-action="tr-correct" data-index="${idx}" aria-pressed="${it.isCorrect}" aria-label="問題${it.number}を正解にする" class="font-round flex h-11 w-11 items-center justify-center rounded-full border-2 text-xl font-bold ${it.isCorrect ? "border-[var(--accent-green)] bg-[var(--accent-green)] text-white" : "border-[var(--border)] bg-[var(--bg)] text-[var(--dim)]"}">○</button>
-              <button type="button" data-action="tr-wrong" data-index="${idx}" aria-pressed="${!it.isCorrect}" aria-label="問題${it.number}を間違いにする" class="font-round flex h-11 w-11 items-center justify-center rounded-full border-2 text-xl font-bold ${!it.isCorrect ? "border-[var(--accent)] bg-[var(--accent)] text-white" : "border-[var(--border)] bg-[var(--bg)] text-[var(--dim)]"}">×</button>
-              ${tr.manual ? `<button type="button" data-action="tr-del" data-index="${idx}" aria-label="問題${it.number}を削除" class="font-round flex h-11 w-11 items-center justify-center rounded-full border-2 border-[var(--border)] bg-[var(--bg)] text-lg font-bold text-[var(--accent)]">削</button>` : ""}
-            </div>
-          </div>
-          ${!it.isCorrect ? `<p class="mt-2 text-sm font-bold text-[var(--accent)]">まちがい ― 「${esc(it.word || it.target)}」を まちがい直し に登録します${it.reading ? `（読み：${esc(it.reading)}）` : ""}</p>` : ""}
-        </li>`).join("")}
-      </ol>
-      ${tr.manual ? `<button type="button" data-action="tr-add" class="font-round rounded-full bg-[var(--accent-blue)] btn-pop px-4 py-2 text-sm font-bold text-white">＋ 問題を追加</button>` : ""}
-      ${tr.error ? `<p role="alert" class="rounded-lg bg-[var(--accent)] px-4 py-3 font-bold text-white">${esc(tr.error)}</p>` : ""}
-      <button type="button" data-action="tr-save" ${tr.saving || total === 0 ? "disabled" : ""} class="font-round sticky bottom-3 rounded-full bg-[var(--accent)] btn-pop px-6 py-3.5 text-lg font-bold text-white shadow-lg disabled:opacity-50">${tr.saving ? "登録中…" : wrongCount > 0 ? `この結果で登録（まちがい ${wrongCount} 件）` : "この結果で登録（まちがいなし）"}</button>
-    </div>`;
-  }
-  return `<div class="flex flex-col gap-4">
-    <div class="flex items-center justify-between gap-2">
-      <h2 class="font-round min-w-0 text-xl font-bold text-[var(--text)]">小テストの結果を写真で登録</h2>
-      <button type="button" data-action="tr-done" aria-label="キャンセル" class="font-round shrink-0 rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-1.5 text-sm font-bold whitespace-nowrap text-[var(--text)]">← キャンセル</button>
-    </div>
-    <p class="text-base text-[var(--text)]">採点済みの小テスト用紙を写真に撮ると、○×を読んで、まちがえた問題が分かります。まちがえた問題は「まちがい直し」に自動で入ります。</p>
-    <section aria-label="テストのセットを選ぶ">
-      <h3 class="font-round mb-2 text-base font-bold text-[var(--text)]">どのセットのテスト？</h3>
-      <div class="flex flex-col gap-2">${S.sets.map((s)=>`
-        <label class="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
-          <input type="radio" name="test-result-set" data-tr-set="${s.id}" aria-label="${esc(s.textbook)} ${esc(s.title)}のテスト" ${tr.setId === s.id ? "checked" : ""} class="h-5 w-5 shrink-0">
-          <span class="text-base text-[var(--text)]"><span class="font-bold">${esc(s.title)}</span><span class="ml-2 text-sm text-[var(--dim)]">${esc(s.textbook)}</span></span>
-        </label>`).join("")}
-      </div>
-      <p class="mt-1.5 text-xs text-[var(--dim)]">セットを選ぶと、その練習問題と照合して読み・意味を正確に補えます。</p>
-    </section>
-    <button type="button" data-action="tr-photo" class="font-round rounded-full bg-[var(--accent)] btn-pop px-6 py-5 text-xl font-bold text-white">📷 小テストの写真を撮る・選ぶ</button>
-    <button type="button" data-action="tr-manual" class="font-round rounded-[var(--radius)] border-2 border-[var(--border)] bg-[var(--surface)] px-6 py-4 text-lg font-bold text-[var(--text)]">✎ 手で入力する</button>
-    ${tr.error ? `<p role="alert" class="rounded-lg bg-[var(--accent)] px-4 py-3 font-bold text-white">${esc(tr.error)}</p>` : ""}
-  </div>`;
-}
-function bindTestResult(){
-  const tr = S.tr;
-  if (!tr) return;
-  const on = (action, fn)=>document.querySelectorAll(`[data-action="${action}"]`).forEach((b)=>b.addEventListener("click", ()=>fn(b)));
-  on("tr-done", ()=>goHome());
-  if (tr.phase === "saved"){
-    on("tr-open-review", async ()=>{
-      try {
-        const open = await loadMistakes(false);
-        const items = tr.setId !== null ? open.filter((m)=>m.setLabel === trSetLabel()) : open;
-        initMistakeReview(items.length > 0 ? items : open, "まちがい直し");
-        S.view = "review";
-        render();
-      } catch (e) { showError(e.message); goHome(); }
-    });
-    return;
-  }
-  if (tr.phase === "select"){
-    document.querySelectorAll("[data-tr-set]").forEach((radio)=>radio.addEventListener("change", ()=>{ tr.setId = Number(radio.dataset.trSet); }));
-    on("tr-photo", ()=>{
-      tr.error = "読み取りに失敗しました：Web版では写真の自動読み取りは使えません。「✎ 手で入力する」から登録してください。";
-      render();
-    });
-    on("tr-manual", ()=>{ tr.manual = true; tr.items = []; tr.printedScore = null; tr.phase = "confirm"; tr.error = null; render(); });
-    return;
-  }
-  document.querySelectorAll("[data-tr-index][data-tr-field]").forEach((input)=>input.addEventListener("input", ()=>{
-    const item = tr.items[Number(input.dataset.trIndex)];
-    if (item) item[input.dataset.trField] = input.value;
-  }));
-  on("tr-correct", (b)=>{ const it = tr.items[Number(b.dataset.index)]; if (it){ it.isCorrect = true; render(); } });
-  on("tr-wrong", (b)=>{ const it = tr.items[Number(b.dataset.index)]; if (it){ it.isCorrect = false; render(); } });
-  on("tr-del", (b)=>{ tr.items.splice(Number(b.dataset.index), 1); tr.items.forEach((it, i)=>{ it.number = i + 1; }); render(); });
-  on("tr-add", ()=>{
-    tr.items.push({ number: tr.items.length + 1, kind: "writing", sentence: "", target: "", correctAnswer: "", childAnswer: "", isCorrect: true, word: "", reading: "", meaning: "", example: "" });
-    render();
-  });
-  on("tr-save", async ()=>{
-    const { total, correct, score } = trScore();
-    const setLabel = trSetLabel();
-    const wrongs = tr.items.filter((i)=>!i.isCorrect).map((i)=>({
-      word: i.word || i.target || i.correctAnswer,
-      reading: i.reading,
-      meaning: i.meaning,
-      example: tr.manual ? i.sentence : i.example,
-      setLabel,
-      kind: i.kind,
-    })).filter((w)=>w.word.trim().length > 0);
-    tr.error = null; tr.saving = true; render();
-    try {
-      await recordResult({ label: `${setLabel} 小テスト`.trim(), mode: "test", total, correct, score, wrongs });
-      tr.saving = false;
-      tr.savedWrongs = total - correct;
-      tr.phase = "saved";
-      render();
-      refreshHomeData().catch(()=>{});
-    } catch (e) {
-      tr.saving = false;
-      tr.error = `登録できませんでした：${e.message}`;
-      render();
-    }
-  });
-}
 </script>
 </body>
 </html>
