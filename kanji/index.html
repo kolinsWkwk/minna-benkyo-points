@@ -373,6 +373,21 @@ async function logoutAuth(){
   clearAuthSession();
 }
 
+/* ================= 保護者PINの24時間解除保持（この端末のみ） ================= */
+const PIN_UNLOCK_KEY = "kanjiPinUnlockedUntil";
+function pinUnlockValid(){
+  try { return Number(localStorage.getItem(PIN_UNLOCK_KEY) || 0) > Date.now(); } catch { return false; }
+}
+function pinUnlockSave(){
+  try { localStorage.setItem(PIN_UNLOCK_KEY, String(Date.now() + 24 * 60 * 60 * 1000)); } catch {}
+}
+function pinUnlockClear(){
+  try { localStorage.removeItem(PIN_UNLOCK_KEY); } catch {}
+}
+function restorePinUnlock(){
+  if (pinUnlockValid()) S.parentUnlocked = true;
+}
+
 /* ================= ログインゲート（未ログイン時は404風） ================= */
 let gateMode = "404";
 let gateMsg = "";
@@ -843,6 +858,24 @@ function groupPhotoBatches(jobs){
 function photoStatusLabel(status){
   return { pending: "処理待ち", processing: "処理中", ready: "登録済み・公開待ち", needs_check: "要確認あり", published: "公開済み", done: "取り込み済み", error: "読み取り失敗" }[status] || status;
 }
+/* ================= セット内容プレビュー（保護者用・読み取り専用） ================= */
+async function openSetPreview(type, setId, opts = {}){
+  const pool = type === "goku" ? [...S.allGokuSets, ...S.gokuSets] : [...S.allSets, ...S.sets];
+  const set = pool.find((s)=>s.id === setId);
+  if (!set) return;
+  S.preview = { type, set, data: null, items: null, loading: true, error: false, from: opts.from || "home", fromBatch: opts.batch || null };
+  S.view = "preview";
+  render();
+  window.scrollTo({ top: 0 });
+  try {
+    if (type === "goku") S.preview.items = await loadGokuItems(setId);
+    else { const d = await loadSetData([setId]); S.preview.data = d.get(setId) ?? { kanji: [], words: [], practice: [] }; }
+    S.preview.loading = false;
+  } catch (e) {
+    S.preview.loading = false; S.preview.error = true;
+  }
+  if (S.view === "preview") render();
+}
 async function loadGokuCopyProgress(setId){
   const itemRows = await sel("kanji_goku_items", `select=id&${eq("set_id", setId)}`);
   const ids = itemRows.map((r)=>r.id);
@@ -1150,7 +1183,7 @@ const S = {
   screen: null, review: null, reg: null,
   gokuSets: [], gokuMistakes: [], selectedGokuId: null, confirmDeleteGokuId: null, openGokuMistakeId: null,
   goku: null, greg: null,
-  allSets: [], allGokuSets: [], photoJobs: [], photoReg: null,
+  allSets: [], allGokuSets: [], photoJobs: [], photoReg: null, preview: null,
   testedKanjiIds: new Set(), testedGokuIds: new Set(), matomeKanjiCount: 0, matomeGokuCount: 0,
   manualTestedKanji: new Set(), manualTestedGoku: new Set(),
   visKanji: {}, visGoku: {},
@@ -1172,7 +1205,7 @@ function navSnapshot(){
   return {
     view: S.view, screen: S.screen, hubSet: S.hubSet, hubData: S.hubData,
     hubLoading: S.hubLoading, hubError: S.hubError, hubKirby: S.hubKirby,
-    goku: S.goku, review: S.review, reg: S.reg, greg: S.greg, photoReg: S.photoReg,
+    goku: S.goku, review: S.review, reg: S.reg, greg: S.greg, photoReg: S.photoReg, preview: S.preview,
     selectedSetId: S.selectedSetId, selectedGokuId: S.selectedGokuId,
     matomeKanji: S.matomeKanji, bigDrill: S.bigDrill,
     parentOpen: S.parentOpen, parentUnlocked: S.parentUnlocked,
@@ -1181,7 +1214,7 @@ function navSnapshot(){
 function navRestore(snap){
   S.view = snap.view; S.screen = snap.screen; S.hubSet = snap.hubSet; S.hubData = snap.hubData;
   S.hubLoading = snap.hubLoading; S.hubError = snap.hubError; S.hubKirby = snap.hubKirby;
-  S.goku = snap.goku; S.review = snap.review; S.reg = snap.reg; S.greg = snap.greg; S.photoReg = snap.photoReg;
+  S.goku = snap.goku; S.review = snap.review; S.reg = snap.reg; S.greg = snap.greg; S.photoReg = snap.photoReg; S.preview = snap.preview;
   S.selectedSetId = snap.selectedSetId; S.selectedGokuId = snap.selectedGokuId;
   S.matomeKanji = snap.matomeKanji; S.bigDrill = snap.bigDrill;
   S.parentOpen = snap.parentOpen; S.parentUnlocked = snap.parentUnlocked;
@@ -1193,6 +1226,7 @@ function navKey(){
   if (v === "hub") k = "hub:" + (S.hubSet ? S.hubSet.id : "?") + ":" + (S.screen ? S.screen.mode : "menu");
   else if (v === "goku") k = "goku:" + (S.goku && S.goku.set ? S.goku.set.id : "review") + ":" + (S.goku && S.goku.screen ? S.goku.screen.mode : "menu");
   else if (v === "append") k = "append:" + (S.reg && S.reg.set ? S.reg.set.id : "?");
+  else if (v === "preview") k = "preview:" + (S.preview ? S.preview.type + ":" + S.preview.set.id : "?");
   if (S.bigDrill) k += ":big";
   return k;
 }
@@ -1248,6 +1282,7 @@ function render(){
   else if (S.view === "photoReg") inner = photoRegHtml();
   else if (S.view === "matome") inner = matomeHtml();
   else if (S.view === "manage") inner = manageHtml();
+  else if (S.view === "preview") inner = previewHtml();
   app.innerHTML = `<div class="star-bg min-h-screen"><main class="mx-auto w-full max-w-2xl px-4 pt-4 pb-10">${inner}</main></div>` + bigKanjiOverlayHtml();
   bindCurrent();
   navSync();
@@ -1267,6 +1302,7 @@ function bindCurrent(){
   else if (S.view === "photoReg") bindPhotoReg();
   else if (S.view === "matome") bindMatome();
   else if (S.view === "manage") bindManage();
+  else if (S.view === "preview") bindPreview();
 }
 async function refreshHomeData(){
   const [sets, mistakes, results, gokuSets, gokuMistakes, meta, override, allSets, allGokuSets, photoJobs, manualTested, vis] = await Promise.all([
@@ -1291,7 +1327,7 @@ async function refreshHomeData(){
 }
 function goHome(){
   S.view = "home"; S.screen = null; S.review = null; S.reg = null;
-  S.hubSet = null; S.hubData = null; S.bigDrill = null; S.goku = null; S.greg = null; S.photoReg = null;
+  S.hubSet = null; S.hubData = null; S.bigDrill = null; S.goku = null; S.greg = null; S.photoReg = null; S.preview = null;
   S.matomeKanji = false;
   render();
   refreshHomeData().then(()=>{ if (S.view === "home") render(); }).catch((e)=>showError(e.message));
@@ -1439,7 +1475,7 @@ function bindMatome(){
   on("matome-goku", ()=>openMatomeGoku());
 }
 /* ================= バージョン管理（キャッシュ対策） ================= */
-const APP_VERSION = "2026.12.04.12";
+const APP_VERSION = "2026.12.04.13";
 function checkForUpdate(){
   try {
     if (sessionStorage.getItem("kanjiUpdateChecked") === APP_VERSION) return;
@@ -1457,6 +1493,7 @@ function checkForUpdate(){
 }
 async function startApp(){
   checkForUpdate();
+  restorePinUnlock();
   S.loading = true;
   S.view = "home";
   navInit();
@@ -1599,6 +1636,8 @@ function homeHtml(){
             : b.status === "published" || b.status === "done" ? "bg-[var(--accent-green)] text-white"
             : b.status === "ready" ? "bg-[var(--accent-blue)] text-white" : "border border-[var(--border)] text-[var(--dim)]";
           const canPublish = (b.status === "ready" || b.status === "needs_check") && b.resultSetId;
+          const resType = b.resultSetType || (f.target === "kanji" || f.target === "goku" ? f.target : "");
+          const canPreview = !!b.resultSetId && !!resType;
           return `<li class="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5">
             <div class="flex items-center justify-between gap-3">
               <span class="min-w-0">
@@ -1608,7 +1647,8 @@ function homeHtml(){
               <span class="shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${badgeCls}">${photoStatusLabel(b.status)}</span>
             </div>
             ${b.note ? `<p class="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-[var(--text)]">${esc(b.note)}</p>` : ""}
-            ${canPublish ? `<button type="button" data-action="publish-photo-batch" data-batch="${esc(b.batchId)}" data-type="${esc(b.resultSetType)}" data-id="${b.resultSetId}" aria-label="このセットを公開する" class="font-round mt-2 w-full rounded-full bg-[var(--accent-green)] btn-pop px-4 py-2 text-sm font-bold text-white">内容を確認したので公開する</button>` : ""}
+            ${canPreview ? `<button type="button" data-action="preview-photo-batch" data-type="${esc(resType)}" data-id="${b.resultSetId}" data-batch="${esc(b.batchId)}" aria-label="登録された内容を確認する" class="font-round mt-2 w-full rounded-full border border-[var(--accent-blue)] bg-[var(--surface)] btn-pop-soft px-4 py-2 text-sm font-bold text-[var(--accent-blue)]">内容を確認する</button>` : ""}
+            ${canPublish ? `<button type="button" data-action="publish-photo-batch" data-batch="${esc(b.batchId)}" data-type="${esc(b.resultSetType)}" data-id="${b.resultSetId}" aria-label="このセットを公開する" class="font-round mt-2 w-full rounded-full bg-[var(--accent-green)] btn-pop px-4 py-2 text-sm font-bold text-white">公開する</button>` : ""}
           </li>`;
         }).join("")}</ul>`; })()}
       </section>
@@ -1702,6 +1742,10 @@ function homeHtml(){
       </section>`;
     }
     html += pinChangeHtml();
+    html += `<section aria-label="ロック">
+      <p class="text-sm text-[var(--dim)]">PINはこの端末では24時間あけっぱなしになります。子どもに端末を渡すときなどは、ロックしてください。</p>
+      <button type="button" data-action="pin-lock" aria-label="保護者コーナーをロックする" class="font-round mt-2 w-full rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-2.5 text-sm font-bold text-[var(--text)]">🔒 ロックする</button>
+    </section>`;
     html += `<section aria-label="アカウント">
       <h3 class="font-round text-lg font-bold text-[var(--text)]">アカウント</h3>
       <p class="mt-1 text-sm text-[var(--dim)]">ログイン中：${esc(authSession?.user?.email || "")}</p>
@@ -1771,6 +1815,7 @@ function manageHtml(){
               <span class="text-xs text-[var(--dim)]">${esc(s.textbook)}</span>${s.published ? "" : `<span class="ml-2 rounded-full bg-[var(--accent)] px-2 py-0.5 text-[10px] font-bold text-white">未公開</span>`}${S.manualTestedKanji.has(s.id) ? `<span class="ml-2 rounded-full bg-[var(--accent-green)] px-2 py-0.5 text-[10px] font-bold text-white">テスト済（手動）</span>` : (S.testedKanjiIds.has(s.id) ? `<span class="ml-2 rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] font-bold text-[var(--dim)]">テスト済</span>` : "")}
             </span>
             <span class="flex shrink-0 flex-wrap gap-2">
+              ${s.published ? "" : `<button type="button" data-action="preview-set" data-id="${s.id}" aria-label="${esc(s.title)}の内容を確認する" class="font-round rounded-full border border-[var(--accent-blue)] bg-[var(--surface)] btn-pop-soft px-4 py-2 text-sm font-bold text-[var(--accent-blue)]">内容を確認する</button>`}
               ${s.published ? "" : `<button type="button" data-action="publish-set" data-id="${s.id}" aria-label="${esc(s.title)}を公開する" class="font-round rounded-full bg-[var(--accent-green)] btn-pop px-4 py-2 text-sm font-bold text-white">公開する</button>`}
               ${S.manualTestedKanji.has(s.id) ? `<button type="button" data-action="unmark-tested-kanji" data-id="${s.id}" aria-label="${esc(s.title)}のテスト済を取り消す" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-2 text-sm font-bold text-[var(--text)]">テスト済を取り消す</button>` : ""}
               <button type="button" data-action="open-append" data-id="${s.id}" aria-label="${esc(s.title)}に問題を追加する" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-2 text-sm font-bold text-[var(--text)]">問題を追加（発展）</button>
@@ -1796,6 +1841,7 @@ function manageHtml(){
               <span class="text-xs text-[var(--dim)]">${s.textbook ? esc(s.textbook) + " ・ " : ""}${esc(s.category)}${s.pages ? " " + esc(s.pages) : ""}</span>${s.published ? "" : `<span class="ml-2 rounded-full bg-[var(--accent)] px-2 py-0.5 text-[10px] font-bold text-white">未公開</span>`}${S.manualTestedGoku.has(s.id) ? `<span class="ml-2 rounded-full bg-[var(--accent-green)] px-2 py-0.5 text-[10px] font-bold text-white">テスト済（手動）</span>` : (S.testedGokuIds.has(s.id) ? `<span class="ml-2 rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] font-bold text-[var(--dim)]">テスト済</span>` : "")}
             </span>
             <span class="flex shrink-0 flex-wrap gap-2">
+              ${s.published ? "" : `<button type="button" data-action="preview-goku-set" data-id="${s.id}" aria-label="${esc(s.title)}の内容を確認する" class="font-round rounded-full border border-[var(--accent-blue)] bg-[var(--surface)] btn-pop-soft px-4 py-2 text-sm font-bold text-[var(--accent-blue)]">内容を確認する</button>`}
               ${s.published ? "" : `<button type="button" data-action="publish-goku-set" data-id="${s.id}" aria-label="${esc(s.title)}を公開する" class="font-round rounded-full bg-[var(--accent-green)] btn-pop px-4 py-2 text-sm font-bold text-white">公開する</button>`}
               ${S.manualTestedGoku.has(s.id) ? `<button type="button" data-action="unmark-tested-goku" data-id="${s.id}" aria-label="${esc(s.title)}のテスト済を取り消す" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-2 text-sm font-bold text-[var(--text)]">テスト済を取り消す</button>` : ""}
               ${deleting
@@ -1855,6 +1901,126 @@ function bindManage(){
   });
   on("vis-kanji", async (b)=>{ try { await setVisSetting("kanji", Number(b.dataset.id), b.dataset.vis); } catch (e) { showError(e.message); } });
   on("vis-goku", async (b)=>{ try { await setVisSetting("goku", Number(b.dataset.id), b.dataset.vis); } catch (e) { showError(e.message); } });
+  on("preview-set", (b)=>{ openSetPreview("kanji", Number(b.dataset.id), { from: "manage" }); });
+  on("preview-goku-set", (b)=>{ openSetPreview("goku", Number(b.dataset.id), { from: "manage" }); });
+}
+/* ================= セット内容プレビュー画面 ================= */
+function previewGroups(items){
+  const groups = [];
+  const by = new Map();
+  for (const it of items){
+    const label = it.groupLabel || "";
+    if (!by.has(label)){ const g = { label, items: [] }; by.set(label, g); groups.push(g); }
+    by.get(label).items.push(it);
+  }
+  return groups;
+}
+function previewWordLi(w, n){
+  return `<li class="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5">
+    <p class="text-base text-[var(--text)]"><span class="mr-1 text-sm font-bold text-[var(--dim)]">${n}.</span><span class="font-display text-lg font-bold">${esc(w.word)}</span>${w.reading ? `<span class="ml-1.5 text-sm text-[var(--dim)]">（${esc(w.reading)}）</span>` : ""}${w.isAdvanced ? `<span class="ml-2 rounded-full bg-[var(--accent)] px-2 py-0.5 text-[10px] font-bold text-white">発展</span>` : ""}</p>
+    ${w.meaning ? `<p class="mt-1 text-sm leading-relaxed text-[var(--text)]">意味：${esc(w.meaning)}</p>` : ""}
+    ${w.example ? `<p class="mt-0.5 text-sm leading-relaxed text-[var(--dim)]">例文：${esc(w.example)}</p>` : ""}
+  </li>`;
+}
+function previewHtml(){
+  const p = S.preview;
+  if (!p) return `<p class="py-10 text-center font-bold text-[var(--dim)]">読み込み中…</p>`;
+  const s = p.set;
+  const meta = p.type === "goku"
+    ? `${s.textbook ? esc(s.textbook) + " ・ " : ""}${esc(s.category)}${s.pages ? " " + esc(s.pages) : ""}`
+    : esc(s.textbook);
+  let html = `<div class="flex flex-col gap-4">
+    <div class="flex items-center justify-between">
+      <button type="button" data-action="preview-back" aria-label="もどる" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-1.5 text-sm font-bold text-[var(--text)]">← もどる</button>
+    </div>
+    <div>
+      <p class="text-xs font-bold text-[var(--dim)]">${meta}${s.published ? "" : `<span class="ml-2 rounded-full bg-[var(--accent)] px-2 py-0.5 text-[10px] font-bold text-white">未公開</span>`}</p>
+      <h2 class="font-display mt-0.5 text-3xl font-bold text-[var(--text)]">${esc(s.title)}</h2>
+      <p class="mt-1 text-sm text-[var(--dim)]">登録された内容の確認画面です。この画面では直すことはできません。</p>
+    </div>`;
+  if (p.loading){
+    html += `<p class="py-6 text-center font-bold text-[var(--dim)]">読み込み中…</p>`;
+  } else if (p.error){
+    html += `<p class="py-6 text-center font-bold text-[var(--accent)]">読み込めませんでした</p>`;
+  } else if (p.type === "goku"){
+    const items = p.items || [];
+    let n = 0;
+    html += `<section aria-label="語句の一覧">
+      <h3 class="font-round text-lg font-bold text-[var(--text)]">語句（${items.length}件）</h3>
+      ${items.length === 0 ? `<p class="mt-2 text-sm text-[var(--dim)]">項目がありません。</p>` : previewGroups(items).map((g)=>`
+        ${g.label ? `<p class="mt-3 font-round text-sm font-bold text-[var(--dim)]">${esc(g.label)}</p>` : ""}
+        <ol class="mt-1.5 flex flex-col gap-2">${g.items.map((w)=>previewWordLi(w, ++n)).join("")}</ol>`).join("")}
+    </section>`;
+  } else {
+    const d = p.data || { kanji: [], words: [], practice: [] };
+    if (d.kanji.length > 0){
+      html += `<section aria-label="漢字の一覧">
+        <h3 class="font-round text-lg font-bold text-[var(--text)]">漢字（${d.kanji.length}字）</h3>
+        <ol class="mt-1.5 flex flex-col gap-2">${d.kanji.map((k, i)=>`
+          <li class="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5">
+            <p class="text-base text-[var(--text)]"><span class="mr-1 text-sm font-bold text-[var(--dim)]">${i + 1}.</span><span class="font-display text-2xl font-bold">${esc(k.char)}</span><span class="ml-2 text-sm text-[var(--dim)]">音：${esc(k.onyomi || "―")}／訓：${esc(k.kunyomi || "―")}</span></p>
+            ${k.meaning ? `<p class="mt-1 text-sm leading-relaxed text-[var(--text)]">意味：${esc(k.meaning)}</p>` : ""}
+          </li>`).join("")}</ol>
+      </section>`;
+    }
+    if (d.words.length > 0){
+      let n = 0;
+      html += `<section aria-label="語句の一覧">
+        <h3 class="font-round text-lg font-bold text-[var(--text)]">語句（${d.words.length}件）</h3>
+        <ol class="mt-1.5 flex flex-col gap-2">${d.words.map((w)=>previewWordLi(w, ++n)).join("")}</ol>
+      </section>`;
+    }
+    if (d.practice.length > 0){
+      let n = 0;
+      html += `<section aria-label="練習問題の一覧">
+        <h3 class="font-round text-lg font-bold text-[var(--text)]">練習問題（${d.practice.length}件）</h3>
+        ${previewGroups(d.practice).map((g)=>`
+          ${g.label ? `<p class="mt-3 font-round text-sm font-bold text-[var(--dim)]">${esc(g.label)}</p>` : ""}
+          <ol class="mt-1.5 flex flex-col gap-2">${g.items.map((pr)=>`
+            <li class="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5">
+              <p class="text-base text-[var(--text)]"><span class="mr-1 text-sm font-bold text-[var(--dim)]">${++n}.</span><span class="rounded-full border border-[var(--border)] px-2 py-0.5 text-[11px] font-bold text-[var(--dim)]">${pr.kind === "reading" ? "読み" : "書き"}</span>${pr.isAdvanced ? `<span class="ml-1.5 rounded-full bg-[var(--accent)] px-2 py-0.5 text-[10px] font-bold text-white">発展</span>` : ""}<span class="ml-2">${esc(pr.sentence)}</span></p>
+              <p class="mt-1 text-sm text-[var(--dim)]">対象：${esc(pr.target)} → 答え：<span class="font-bold text-[var(--text)]">${esc(pr.answer)}</span></p>
+            </li>`).join("")}</ol>`).join("")}
+      </section>`;
+    }
+    if (d.kanji.length === 0 && d.words.length === 0 && d.practice.length === 0){
+      html += `<p class="text-sm text-[var(--dim)]">項目がありません。</p>`;
+    }
+  }
+  if (!p.loading && !p.error){
+    if (!s.published){
+      html += `<div class="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+        <p class="text-sm leading-relaxed text-[var(--dim)]">内容が合っていたら公開してください。公開すると子どもの画面に出ます。</p>
+        <button type="button" data-action="preview-publish" aria-label="この内容で公開する" class="font-round mt-2 w-full rounded-full bg-[var(--accent-green)] btn-pop px-4 py-2.5 text-sm font-bold text-white">この内容で公開する</button>
+      </div>`;
+    } else {
+      html += `<p class="text-center text-sm font-bold text-[var(--accent-green)]">公開済みです</p>`;
+    }
+  }
+  html += `</div>`;
+  return html;
+}
+function bindPreview(){
+  const on = (action, fn)=>document.querySelectorAll(`[data-action="${action}"]`).forEach((b)=>b.addEventListener("click", ()=>fn(b)));
+  on("preview-back", ()=>{
+    const from = S.preview?.from;
+    S.preview = null;
+    if (from === "manage"){ S.view = "manage"; render(); }
+    else goHome();
+  });
+  on("preview-publish", async ()=>{
+    const p = S.preview;
+    if (!p || p.set.published) return;
+    try {
+      await publishPhotoSet(p.type, p.set.id);
+      if (p.fromBatch) await markPhotoBatchPublished(p.fromBatch);
+      await refreshHomeData();
+      const pool = p.type === "goku" ? S.allGokuSets : S.allSets;
+      const updated = pool.find((x)=>x.id === p.set.id);
+      p.set = updated || { ...p.set, published: true };
+    } catch (e) { showError(e.message); }
+    render();
+  });
 }
 function bindHome(){
   const on = (action, fn)=>document.querySelectorAll(`[data-action="${action}"]`).forEach((b)=>b.addEventListener("click", ()=>fn(b)));
@@ -1884,6 +2050,7 @@ function bindHome(){
     catch (e) { showError(e.message); }
     render();
   });
+  on("preview-photo-batch", (b)=>{ openSetPreview(b.dataset.type, Number(b.dataset.id), { from: "home", batch: b.dataset.batch }); });
   on("publish-photo-batch", async (b)=>{
     try {
       await publishPhotoSet(b.dataset.type, Number(b.dataset.id));
@@ -1919,8 +2086,13 @@ function bindHome(){
   on("open-goku-review-fill", ()=>startGokuReview(S.gokuMistakes.filter((m)=>m.kind === "fill" && m.status !== "done"), "fill"));
   on("open-goku-review-test", ()=>startGokuReview(S.gokuMistakes.filter((m)=>m.kind === "test" && m.status !== "done"), "test"));
   on("toggle-parent", ()=>{
-    if (S.parentOpen) S.parentUnlocked = false;
+    if (!S.parentOpen) restorePinUnlock();
     S.parentOpen = !S.parentOpen;
+    render();
+  });
+  on("pin-lock", ()=>{
+    pinUnlockClear();
+    S.parentUnlocked = false;
     render();
   });
   on("pin-submit", async ()=>{
@@ -1931,7 +2103,7 @@ function bindHome(){
       g.busy = true; g.message = null; render();
       try {
         const ok = await verifyParentPin(pin);
-        if (ok){ S.parentUnlocked = true; }
+        if (ok){ S.parentUnlocked = true; pinUnlockSave(); }
         else if (S.pinGate){ S.pinGate.busy = false; S.pinGate.message = "PINがちがいます。もう一度入力してください。"; }
       } catch { if (S.pinGate){ S.pinGate.busy = false; S.pinGate.message = "うまくいきませんでした。もう一度試してください。"; } }
       render();
@@ -1940,7 +2112,7 @@ function bindHome(){
       if (!/^\d{4}$/.test(pin)){ g.message = "PINは数字4桁で決めてください。"; render(); return; }
       if (pin !== pin2){ g.message = "2回目のPINが1回目とちがいます。"; render(); return; }
       g.busy = true; g.message = null; render();
-      try { await setParentPin("", pin); S.parentUnlocked = true; }
+      try { await setParentPin("", pin); S.parentUnlocked = true; pinUnlockSave(); }
       catch (e) { if (S.pinGate){ S.pinGate.busy = false; S.pinGate.message = e.message || "うまくいきませんでした。もう一度試してください。"; } }
       render();
     }
@@ -1984,11 +2156,11 @@ function bindHome(){
     if (!/^\d{4}$/.test(n1)){ c.message = "新しいPINは数字4桁で決めてください。"; render(); return; }
     if (n1 !== n2){ c.message = "新しいPINの2回目が1回目とちがいます。"; render(); return; }
     c.busy = true; c.message = null; render();
-    try { await setParentPin(cur, n1); if (S.pinChange){ S.pinChange.busy = false; S.pinChange.done = true; S.pinChange.message = null; } }
+    try { await setParentPin(cur, n1); pinUnlockSave(); if (S.pinChange){ S.pinChange.busy = false; S.pinChange.done = true; S.pinChange.message = null; } }
     catch (e) { if (S.pinChange){ S.pinChange.busy = false; S.pinChange.done = false; S.pinChange.message = e.message || "うまくいきませんでした。もう一度試してください。"; } }
     render();
   });
-  on("logout", async ()=>{ await logoutAuth(); showGate("404"); });
+  on("logout", async ()=>{ pinUnlockClear(); S.parentUnlocked = false; await logoutAuth(); showGate("404"); });
 }
 </script>
 <script>
