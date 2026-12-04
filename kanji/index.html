@@ -991,6 +991,27 @@ async function saveNextOverride(o){
   if (!o) await setAppSetting(NEXT_OVERRIDE_KEY, null);
   else await setAppSetting(NEXT_OVERRIDE_KEY, JSON.stringify(o));
 }
+/* 「次の小テスト」が漢字か語句かはフラグで管理する（初期化で成績記録が消えても実際の順番とずれないように）。
+   kanji_app_settings の next_test_type に { type, setId } で保存する。setId は「フラグがその種別を
+   指した時点で、その種別の次の候補だったセット」の控え。そのセットがテスト済みになったら
+   （テスト記録・手動マークのどちらでも、テスト済み判定に反映された時点で）フラグをもう一方へ切り替える。
+   まとめ（mode="matome"）の記録はテスト済み判定に影響しないため、フラグも切り替わらない。
+   未保存（初期状態）のときの初期値は語句（goku）。 */
+const NEXT_TYPE_KEY = "next_test_type";
+async function loadNextType(){
+  try {
+    const v = await getAppSetting(NEXT_TYPE_KEY);
+    if (v){
+      const o = JSON.parse(v);
+      if (o && (o.type === "kanji" || o.type === "goku"))
+        return { type: o.type, setId: Number.isInteger(o.setId) ? o.setId : null };
+    }
+  } catch {}
+  return { type: "goku", setId: null };
+}
+async function saveNextType(){
+  await setAppSetting(NEXT_TYPE_KEY, JSON.stringify({ type: S.nextType, setId: S.nextTypeSetId }));
+}
 /* 子どもが自分で付けた「テスト済」マーク。成績記録による自動判定と合わせて「済」として扱う。
    取り消しは保護者コーナーからのみ。 */
 const MANUAL_TESTED_KEY = "manual_tested";
@@ -1008,6 +1029,7 @@ async function saveManualTested(){
 async function refreshTestedState(){
   const meta = await loadResultMeta().catch(()=>[]);
   computeTestedState(meta);
+  await syncNextType().catch(()=>{});
 }
 async function markSetTested(type, id){
   if (type === "kanji") S.manualTestedKanji.add(id); else S.manualTestedGoku.add(id);
@@ -1071,8 +1093,12 @@ async function loadResultMeta(){
 function computeTestedState(meta){
   S.resultMeta = meta;
   const tK = new Set(), tG = new Set();
+  const dK = new Set(), dG = new Set();
   let mK = 0, mG = 0;
   const hasLabel = (label, base)=> label === base || label.startsWith(base + " ");
+  /* まとめ記録のラベルは「まとめテスト 漢字：<対象ラベル>、… 種別」の形で対象セットを列挙する。
+     区切り（：・、・空白）に挟まれた完全一致で判定し、「第1回」と「第12回」の取り違えを防ぐ。 */
+  const inTargets = (label, base)=> label.includes(`：${base}、`) || label.includes(`：${base} `) || label.includes(`、${base}、`) || label.includes(`、${base} `);
   /* 語句は書き取りがグループ（上・下）単位の記録になるため、片グループだけでは
      テスト済みにしない（監査#4）。セットの全グループ分の記録がそろって初めてテスト済み。
      ラベルがセット名と完全一致する記録（テスト結果の写真取り込み等）は全体の記録として扱う。 */
@@ -1081,6 +1107,8 @@ function computeTestedState(meta){
     if (r.mode === "matome"){
       if (r.label.includes("漢字")) mK++;
       if (r.label.includes("語句")) mG++;
+      for (const s of S.sets){ if (inTargets(r.label, labelOfSet(s))) dK.add(s.id); }
+      for (const s of S.gokuSets){ if (inTargets(r.label, labelOfGokuSet(s))) dG.add(s.id); }
       continue;
     }
     if (r.mode !== "test") continue;
@@ -1111,6 +1139,8 @@ function computeTestedState(meta){
   S.testedGokuIds = tG;
   S.matomeKanjiCount = mK;
   S.matomeGokuCount = mG;
+  S.matomeDoneKanjiIds = dK;
+  S.matomeDoneGokuIds = dG;
 }
 async function loadGokuItemsForSets(setIds){
   const out = [];
@@ -1229,9 +1259,10 @@ const S = {
   goku: null, greg: null,
   allSets: [], allGokuSets: [], photoJobs: [], photoReg: null, preview: null,
   testedKanjiIds: new Set(), testedGokuIds: new Set(), matomeKanjiCount: 0, matomeGokuCount: 0,
+  matomeDoneKanjiIds: new Set(), matomeDoneGokuIds: new Set(),
   manualTestedKanji: new Set(), manualTestedGoku: new Set(),
   visKanji: {}, visGoku: {},
-  nextOverride: null, resultMeta: [], showTestedGoku: false, showTestedKanji: false, matomeKanji: false,
+  nextOverride: null, nextType: "goku", nextTypeSetId: null, resultMeta: [], showTestedGoku: false, showTestedKanji: false, matomeKanji: false,
   reviewPick: null, reviewSet: null,
   matomeKanjiPick: null, matomeGokuPick: null,
   bigDrill: null,
@@ -1375,13 +1406,14 @@ let refreshInFlight = null;
 async function refreshHomeData(){
   if (refreshInFlight) return refreshInFlight;
   refreshInFlight = (async ()=>{
-  const [sets, mistakes, results, gokuSets, gokuMistakes, meta, override, allSets, allGokuSets, photoJobs, manualTested, vis] = await Promise.all([
+  const [sets, mistakes, results, gokuSets, gokuMistakes, meta, override, allSets, allGokuSets, photoJobs, manualTested, vis, nextType] = await Promise.all([
     loadSets(), loadMistakes(true), loadResults(8),
     loadGokuSets().catch(()=>[]), loadGokuMistakes(true).catch(()=>[]),
     loadResultMeta().catch(()=>[]), loadNextOverride().catch(()=>null),
     loadSets(true).catch(()=>[]), loadGokuSets(true).catch(()=>[]), loadPhotoJobs().catch(()=>[]),
     loadManualTested().catch(()=>({ kanji: [], goku: [] })),
     loadSetVisibility().catch(()=>({ kanji: {}, goku: {} })),
+    loadNextType().catch(()=>({ type: "goku", setId: null })),
   ]);
   S.sets = sets; S.mistakes = mistakes; S.results = results;
   S.gokuSets = gokuSets; S.gokuMistakes = gokuMistakes;
@@ -1391,7 +1423,10 @@ async function refreshHomeData(){
   S.visKanji = vis.kanji || {};
   S.visGoku = vis.goku || {};
   S.nextOverride = override;
+  S.nextType = nextType.type;
+  S.nextTypeSetId = nextType.setId;
   computeTestedState(meta);
+  await syncNextType().catch(()=>{});
   if (S.selectedSetId !== null && !sets.some((s)=>s.id === S.selectedSetId)) S.selectedSetId = null;
   if (S.selectedGokuId !== null && !gokuSets.some((s)=>s.id === S.selectedGokuId)) S.selectedGokuId = null;
   })();
@@ -1423,9 +1458,11 @@ async function openHub(set){
   }
 }
 /* ================= 次の小テスト・まとめ回 ================= */
-/* 自動判定は「提案」：種別ごとに、テスト済みの最新ページの次に来る未テストのセットを優先する。
-   漢字・語句の交互は、直近にテストした種別の反対側を出すことで保つ（記録がなければテスト済み件数の少ない側）。
+/* 自動判定は「提案」：どちらの種別が次かはフラグ（next_test_type）で管理し、フラグの種別の中で
+   テスト済みの最新ページの次に来る未テストのセットを出す。フラグの種別の控えのセットが
+   テスト済みになったら、フラグをもう一方の種別へ切り替える（syncNextType）。
    まとめは自動では提案しない（監査#3）：保護者コーナーで手動指定するか、ホームのまとめから自分で選ぶ。
+   まとめ（mode="matome"）の記録はテスト済み判定に影響しないため、フラグも切り替わらない。
    非表示（hide）設定のセットは提案しない（監査#10）。保護者コーナーで手動指定（nextOverride）があればそちらを優先する。 */
 /* 種別ごとに「テスト済みの最新ページの次に来る未テストのセット」を返す。
    セット配列は新しい順（id.desc）で読み込まれるため、登録順（ページ順）に並べ替えて走査する。 */
@@ -1446,36 +1483,51 @@ function nextKanjiForList(){
 function nextGokuForList(){
   return nextInSequence(S.gokuSets.filter((s)=>visModeOf("goku", s.id) !== "hide"), S.testedGokuIds);
 }
-/* 直近にテストした種別（結果記録の新しい順に判定）。記録がなければ null。 */
-function lastTestedType(){
-  const hasLabel = (label, base)=> label === base || label.startsWith(base + " ");
-  for (const r of (S.resultMeta || [])){
-    if (r.mode !== "test") continue;
-    for (const s of S.sets){ if (hasLabel(r.label, labelOfSet(s))) return "kanji"; }
-    for (const s of S.gokuSets){ if (hasLabel(r.label, labelOfGokuSet(s))) return "goku"; }
+function computeNextSuggestion(){
+  const nk = nextKanjiForList();
+  const ng = nextGokuForList();
+  if (S.nextType === "goku"){
+    if (ng) return { type: "goku", set: ng };
+    if (nk) return { type: "kanji", set: nk };
+  } else {
+    if (nk) return { type: "kanji", set: nk };
+    if (ng) return { type: "goku", set: ng };
   }
   return null;
 }
-function computeNextSuggestion(){
-  const tk = S.testedKanjiIds.size;
-  const tg = S.testedGokuIds.size;
-  const nk = nextInSequence(S.sets.filter((s)=>visModeOf("kanji", s.id) !== "hide"), S.testedKanjiIds);
-  const ng = nextInSequence(S.gokuSets.filter((s)=>visModeOf("goku", s.id) !== "hide"), S.testedGokuIds);
-  const last = lastTestedType();
-  if (last === "kanji"){
-    if (ng) return { type: "goku", set: ng };
-    if (nk) return { type: "kanji", set: nk };
-  } else if (last === "goku"){
-    if (nk) return { type: "kanji", set: nk };
-    if (ng) return { type: "goku", set: ng };
-  } else if (tk <= tg){
-    if (nk) return { type: "kanji", set: nk };
-    if (ng) return { type: "goku", set: ng };
+/* フラグの控え（nextTypeSetId）のセットがテスト済みになっていたら、フラグをもう一方の種別へ
+   切り替えて保存する。テスト済み判定は mode="test" の記録と手動マークだけが対象なので、
+   まとめ（mode="matome"）を実施してもフラグは切り替わらない。 */
+async function syncNextType(){
+  let changed = false;
+  const cand = S.nextType === "kanji" ? nextKanjiForList() : nextGokuForList();
+  if (S.nextTypeSetId === null){
+    if (cand){ S.nextTypeSetId = cand.id; changed = true; }
   } else {
-    if (ng) return { type: "goku", set: ng };
-    if (nk) return { type: "kanji", set: nk };
+    const arr = S.nextType === "kanji" ? S.sets : S.gokuSets;
+    const tested = S.nextType === "kanji" ? S.testedKanjiIds : S.testedGokuIds;
+    const anchor = arr.find((s)=>s.id === S.nextTypeSetId);
+    if (!anchor){
+      S.nextTypeSetId = cand ? cand.id : null;
+      changed = true;
+    } else if (tested.has(anchor.id)){
+      const other = S.nextType === "kanji" ? "goku" : "kanji";
+      const oCand = other === "kanji" ? nextKanjiForList() : nextGokuForList();
+      if (oCand){
+        S.nextType = other;
+        S.nextTypeSetId = oCand.id;
+        changed = true;
+      }
+    }
   }
-  return null;
+  if (changed) await saveNextType();
+}
+/* 保護者コーナーでフラグを手動で切り替える。控えはその種別の次の候補に合わせ直す。 */
+async function setNextTypeManual(type){
+  S.nextType = type;
+  const cand = type === "kanji" ? nextKanjiForList() : nextGokuForList();
+  S.nextTypeSetId = cand ? cand.id : null;
+  await saveNextType();
 }
 function currentNext(){
   const o = S.nextOverride;
@@ -1504,21 +1556,25 @@ function openMatome(){
   render();
   window.scrollTo({ top: 0 });
 }
-/* まとめの対象は初期状態では最新の3回分。まとめ画面で選んだ場合はその選択（最大3回分）を使う。 */
+/* まとめの対象は初期状態では最新の3回分。まとめ画面で選んだ場合はその選択（最大3回分）を使う。
+   まとめテストを実施済みのセット（mode="matome" の記録に対象として含まれたセット）は、
+   候補リストにも初期選択にも入れない。 */
+function matomeKanjiCandidates(){ return S.sets.filter((s)=>!S.matomeDoneKanjiIds.has(s.id)); }
+function matomeGokuCandidates(){ return S.gokuSets.filter((s)=>!S.matomeDoneGokuIds.has(s.id)); }
 function matomeKanjiSets(){
-  if (S.matomeKanjiPick) return S.sets.filter((s)=>S.matomeKanjiPick.includes(s.id));
-  return S.sets.slice(0, 3);
+  if (S.matomeKanjiPick) return matomeKanjiCandidates().filter((s)=>S.matomeKanjiPick.includes(s.id));
+  return matomeKanjiCandidates().slice(0, 3);
 }
 function matomeGokuSets(){
-  if (S.matomeGokuPick) return S.gokuSets.filter((s)=>S.matomeGokuPick.includes(s.id));
-  return S.gokuSets.slice(0, 3);
+  if (S.matomeGokuPick) return matomeGokuCandidates().filter((s)=>S.matomeGokuPick.includes(s.id));
+  return matomeGokuCandidates().slice(0, 3);
 }
-function matomeKanjiPickIds(){ return S.matomeKanjiPick ?? S.sets.slice(0, 3).map((s)=>s.id); }
-function matomeGokuPickIds(){ return S.matomeGokuPick ?? S.gokuSets.slice(0, 3).map((s)=>s.id); }
+function matomeKanjiPickIds(){ return (S.matomeKanjiPick ?? matomeKanjiCandidates().slice(0, 3).map((s)=>s.id)).filter((id)=>!S.matomeDoneKanjiIds.has(id)); }
+function matomeGokuPickIds(){ return (S.matomeGokuPick ?? matomeGokuCandidates().slice(0, 3).map((s)=>s.id)).filter((id)=>!S.matomeDoneGokuIds.has(id)); }
 async function openMatomeKanji(){
   const targets = matomeKanjiSets();
   if (targets.length === 0) return;
-  const pseudo = { id: -101, textbook: "まとめ", title: `漢字 ${targets.length}回分` };
+  const pseudo = { id: -101, textbook: "まとめ", title: `漢字 ${targets.length}回分`, matomeLabels: targets.map((s)=>labelOfSet(s)) };
   S.hubSet = pseudo;
   S.matomeKanji = true;
   S.view = "hub";
@@ -1543,7 +1599,7 @@ async function openMatomeGoku(){
   const targets = matomeGokuSets();
   if (targets.length === 0) return;
   const catById = new Map(targets.map((s)=>[s.id, s.category]));
-  const pseudo = { id: -102, category: "まとめ", title: `語句 ${targets.length}回分`, textbook: "", pages: "" };
+  const pseudo = { id: -102, category: "まとめ", title: `語句 ${targets.length}回分`, textbook: "", pages: "", matomeLabels: targets.map((s)=>labelOfGokuSet(s)) };
   S.goku = { set: pseudo, items: [], screen: { mode: "menu" }, kirby: randomKirbyKey(), loading: true, error: false, matome: true };
   S.view = "goku";
   render();
@@ -1560,6 +1616,8 @@ async function openMatomeGoku(){
 function matomeHtml(){
   const ks = matomeKanjiSets();
   const gs = matomeGokuSets();
+  const kCands = matomeKanjiCandidates();
+  const gCands = matomeGokuCandidates();
   const joinLabels = (arr, fmt)=>arr.map(fmt).join("、");
   const kPick = matomeKanjiPickIds();
   const gPick = matomeGokuPickIds();
@@ -1584,16 +1642,16 @@ function matomeHtml(){
       <span class="mt-0.5 block text-sm text-[var(--dim)]">${esc(joinLabels(gs, (s)=>s.title))}</span>
     </button>` : ""}
     ${ks.length === 0 && gs.length === 0 && S.sets.length === 0 && S.gokuSets.length === 0 ? `<p class="py-6 text-center font-bold text-[var(--dim)]">まだセットがありません</p>` : ""}
-    ${S.sets.length ? `<section aria-label="漢字の対象をえらぶ">
+    ${kCands.length ? `<section aria-label="漢字の対象をえらぶ">
       <h3 class="font-round text-base font-bold text-[var(--text)]">漢字の対象（3回分まで）</h3>
       <div class="mt-2 flex flex-col gap-2">
-        ${S.sets.map((s)=>pickBtn("matome-pick-kanji", s.id, kPick.includes(s.id), labelOfSet(s))).join("")}
+        ${kCands.map((s)=>pickBtn("matome-pick-kanji", s.id, kPick.includes(s.id), labelOfSet(s))).join("")}
       </div>
     </section>` : ""}
-    ${S.gokuSets.length ? `<section aria-label="語句の対象をえらぶ">
+    ${gCands.length ? `<section aria-label="語句の対象をえらぶ">
       <h3 class="font-round text-base font-bold text-[var(--text)]">語句の対象（3回分まで）</h3>
       <div class="mt-2 flex flex-col gap-2">
-        ${S.gokuSets.map((s)=>pickBtn("matome-pick-goku", s.id, gPick.includes(s.id), labelOfGokuSet(s))).join("")}
+        ${gCands.map((s)=>pickBtn("matome-pick-goku", s.id, gPick.includes(s.id), labelOfGokuSet(s))).join("")}
       </div>
     </section>` : ""}
   </div>`;
@@ -1621,7 +1679,7 @@ function bindMatome(){
   });
 }
 /* ================= バージョン管理（キャッシュ対策） ================= */
-const APP_VERSION = "2026.12.04.24";
+const APP_VERSION = "2026.12.04.25";
 function checkForUpdate(){
   try {
     if (sessionStorage.getItem("kanjiUpdateChecked") === APP_VERSION) return;
@@ -1919,6 +1977,11 @@ function homeHtml(){
         <h3 class="font-round text-lg font-bold text-[var(--text)]">次の小テストの指定</h3>
         <p class="mt-1 text-sm text-[var(--dim)]">ホームのいちばん上に表示中：${esc(nextLabel(next))}${next ? (next.manual ? "（手動で指定）" : "（自動の提案）") : ""}</p>
         <p class="text-sm text-[var(--dim)]">順番が変わったときは、ここで次に表示するセットを選び直せます。</p>
+        <p class="mt-2 text-sm text-[var(--dim)]">自動の順番（フラグ）：今は<strong>${S.nextType === "goku" ? "語句" : "漢字"}</strong>の番です。その種別の小テストが終わると、自動でもう一方に切り替わります。</p>
+        <div class="mt-2 flex gap-2">
+          <button type="button" data-action="next-type-kanji" aria-pressed="${S.nextType === "kanji"}" class="font-round rounded-full px-4 py-2 text-sm font-bold ${S.nextType === "kanji" ? "bg-[var(--accent-blue)] text-white" : "border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"}">次は漢字</button>
+          <button type="button" data-action="next-type-goku" aria-pressed="${S.nextType === "goku"}" class="font-round rounded-full px-4 py-2 text-sm font-bold ${S.nextType === "goku" ? "bg-[var(--accent-blue)] text-white" : "border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"}">次は語句</button>
+        </div>
         <div class="mt-2 flex flex-col gap-2">
           ${(()=>{ const active = !next?.manual; return `<button type="button" data-action="next-auto" aria-pressed="${active}" class="font-round rounded-full px-4 py-2 text-sm font-bold ${active ? "bg-[var(--accent-blue)] text-white" : "border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"}">自動（提案どおり）</button>`; })()}
           ${[...sets].reverse().filter((s)=>!S.testedKanjiIds.has(s.id)).map((s)=>{ const active = S.nextOverride?.type === "kanji" && S.nextOverride?.id === s.id; return `<button type="button" data-action="next-set-kanji" data-id="${s.id}" aria-pressed="${active}" class="font-round rounded-full px-4 py-2 text-left text-sm font-bold ${active ? "bg-[var(--accent-blue)] text-white" : "border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"}">漢字：${esc(labelOfSet(s))}</button>`; }).join("")}
@@ -2261,6 +2324,8 @@ function bindHome(){
   on("open-matome", ()=>openMatome());
   on("open-manage", ()=>{ S.view = "manage"; render(); window.scrollTo({ top: 0 }); });
   on("next-auto", async ()=>{ try { await saveNextOverride(null); S.nextOverride = null; } catch (e) { showError(e.message); } render(); });
+  on("next-type-kanji", async ()=>{ try { await setNextTypeManual("kanji"); } catch (e) { showError(e.message); } render(); });
+  on("next-type-goku", async ()=>{ try { await setNextTypeManual("goku"); } catch (e) { showError(e.message); } render(); });
   on("next-set-kanji", async (b)=>{ const o = { type: "kanji", id: Number(b.dataset.id) }; try { await saveNextOverride(o); S.nextOverride = o; } catch (e) { showError(e.message); } render(); });
   on("next-set-goku", async (b)=>{ const o = { type: "goku", id: Number(b.dataset.id) }; try { await saveNextOverride(o); S.nextOverride = o; } catch (e) { showError(e.message); } render(); });
   on("next-matome", async ()=>{ const o = { type: "matome" }; try { await saveNextOverride(o); S.nextOverride = o; } catch (e) { showError(e.message); } render(); });
@@ -2499,12 +2564,22 @@ function rqAdvance(){
   }
   render();
 }
+/* まとめ実施時の記録ラベル。対象セットを列挙し、次回以降のまとめ候補から外せるようにする。 */
+function matomeKanjiLabel(kind){
+  const ls = S.hubSet?.matomeLabels;
+  return (S.matomeKanji && ls && ls.length) ? `まとめテスト 漢字：${ls.join("、")} ${kind}` : `${labelOfSet(S.hubSet)} ${kind}`;
+}
+function matomeGokuLabel(kind){
+  const g = S.goku;
+  const ls = g?.set?.matomeLabels;
+  return (g?.matome && ls && ls.length) ? `まとめテスト 語句：${ls.join("、")} ${kind}` : `${labelOfGokuSet(g.set)} ${kind}`;
+}
 function rqFinish(){
   const sc = S.screen;
   if (!sc.recorded){
     sc.recorded = true;
     recordResult({
-      label: `${labelOfSet(S.hubSet)} 読みクイズ`, mode: S.matomeKanji ? "matome" : "practice",
+      label: matomeKanjiLabel("読みクイズ"), mode: S.matomeKanji ? "matome" : "practice",
       total: sc.sessionTotal, correct: sc.firstRoundCorrect, score: null, wrongs: sc.wrongs,
     }).catch((e)=>showError(e.message));
   }
@@ -2618,7 +2693,7 @@ function writingFinish(){
       const d = sc.drills[dp];
       if (d) wrongs.push({ word: d.answer, reading: d.reading, meaning: d.meaning, example: d.example, setLabel: labelOfSet(S.hubSet), kind: "writing" });
     }
-    recordResult({ label: `${labelOfSet(S.hubSet)} 書き取り`, mode: S.matomeKanji ? "matome" : "practice", total: rangeTotal, correct, score: null, wrongs }).catch((e)=>showError(e.message));
+    recordResult({ label: matomeKanjiLabel("書き取り"), mode: S.matomeKanji ? "matome" : "practice", total: rangeTotal, correct, score: null, wrongs }).catch((e)=>showError(e.message));
   }
   hubToMenu();
 }
@@ -3225,7 +3300,7 @@ function gokuFillFinish(){
       const item = g.items[i];
       if (item) wrongs.push({ word: item.word, reading: item.reading, meaning: item.meaning, example: item.example, setLabel: labelOfGokuSet(g.set), kind: "fill" });
     }
-    recordGokuResult({ label: `${labelOfGokuSet(g.set)} 穴埋め`, mode: g.matome ? "matome" : "practice", total, correct, score: null, wrongs }).catch((e)=>showError(e.message));
+    recordGokuResult({ label: matomeGokuLabel("穴埋め"), mode: g.matome ? "matome" : "practice", total, correct, score: null, wrongs }).catch((e)=>showError(e.message));
   }
   gokuToMenu();
 }
@@ -3337,7 +3412,7 @@ function gokuTestFinish(){
       if (item) wrongs.push({ word: item.word, reading: item.reading, meaning: item.meaning, example: item.example, setLabel: labelOfGokuSet(g.set), kind: "test" });
     }
     const partLabel = part && part.label ? ` ${part.label}` : "";
-    recordGokuResult({ label: `${labelOfGokuSet(g.set)} 書き取り${partLabel}`, mode: g.matome ? "matome" : "test", total, correct, score: null, wrongs }).catch((e)=>showError(e.message));
+    recordGokuResult({ label: matomeGokuLabel(`書き取り${partLabel}`), mode: g.matome ? "matome" : "test", total, correct, score: null, wrongs }).catch((e)=>showError(e.message));
   }
   gokuToMenu();
 }
