@@ -1233,6 +1233,8 @@ const S = {
   visKanji: {}, visGoku: {},
   nextOverride: null, resultMeta: [], showTestedGoku: false, showTestedKanji: false, matomeKanji: false,
   showResolvedKanji: false, showResolvedGoku: false,
+  reviewPick: null, openKanjiMistakeGroup: null, openGokuMistakeGroup: null,
+  matomeKanjiPick: null, matomeGokuPick: null,
   bigDrill: null,
   loading: true,
   homeKirby: null, hubKirby: null,
@@ -1261,7 +1263,7 @@ function navSnapshot(){
   return deepClone({
     view: S.view, screen: S.screen, hubSet: S.hubSet, hubData: S.hubData,
     hubLoading: S.hubLoading, hubError: S.hubError, hubKirby: S.hubKirby,
-    goku: S.goku, review: S.review, reg: S.reg, greg: S.greg, photoReg: S.photoReg, preview: S.preview,
+    goku: S.goku, review: S.review, reviewPick: S.reviewPick, reg: S.reg, greg: S.greg, photoReg: S.photoReg, preview: S.preview,
     selectedSetId: S.selectedSetId, selectedGokuId: S.selectedGokuId,
     matomeKanji: S.matomeKanji, bigDrill: S.bigDrill,
     parentOpen: S.parentOpen, parentUnlocked: S.parentUnlocked,
@@ -1271,7 +1273,7 @@ function navRestore(snap){
   snap = deepClone(snap);
   S.view = snap.view; S.screen = snap.screen; S.hubSet = snap.hubSet; S.hubData = snap.hubData;
   S.hubLoading = snap.hubLoading; S.hubError = snap.hubError; S.hubKirby = snap.hubKirby;
-  S.goku = snap.goku; S.review = snap.review; S.reg = snap.reg; S.greg = snap.greg; S.photoReg = snap.photoReg; S.preview = snap.preview;
+  S.goku = snap.goku; S.review = snap.review; S.reviewPick = snap.reviewPick; S.reg = snap.reg; S.greg = snap.greg; S.photoReg = snap.photoReg; S.preview = snap.preview;
   S.selectedSetId = snap.selectedSetId; S.selectedGokuId = snap.selectedGokuId;
   S.matomeKanji = snap.matomeKanji; S.bigDrill = snap.bigDrill;
   S.parentOpen = snap.parentOpen; S.parentUnlocked = snap.parentUnlocked;
@@ -1284,6 +1286,7 @@ function navKey(){
   else if (v === "goku") k = "goku:" + (S.goku && S.goku.set ? S.goku.set.id : "review") + ":" + (S.goku && S.goku.screen ? S.goku.screen.mode : "menu");
   else if (v === "append") k = "append:" + (S.reg && S.reg.set ? S.reg.set.id : "?");
   else if (v === "preview") k = "preview:" + (S.preview ? S.preview.type + ":" + S.preview.set.id : "?");
+  else if (v === "reviewPick") k = "reviewPick:" + (S.reviewPick ? S.reviewPick.target + ":" + S.reviewPick.kind : "?");
   if (S.bigDrill) k += ":big";
   return k;
 }
@@ -1334,6 +1337,7 @@ function render(){
   else if (S.view === "review") inner = mistakeReviewHtml();
   else if (S.view === "reviewReading") inner = readingReviewHtml();
   else if (S.view === "reviewWriting") inner = mistakeReviewHtml();
+  else if (S.view === "reviewPick") inner = reviewPickHtml();
   else if (S.view === "goku") inner = gokuHubHtml();
   else if (S.view === "gokuRegister") inner = gokuRegisterHtml();
   else if (S.view === "photoReg") inner = photoRegHtml();
@@ -1354,6 +1358,7 @@ function bindCurrent(){
   else if (S.view === "register" || S.view === "append") bindRegister();
   else if (S.view === "review" || S.view === "reviewWriting") bindMistakeReview();
   else if (S.view === "reviewReading") bindReadingReview();
+  else if (S.view === "reviewPick") bindReviewPick();
   else if (S.view === "goku") bindGokuHub();
   else if (S.view === "gokuRegister") bindGokuRegister();
   else if (S.view === "photoReg") bindPhotoReg();
@@ -1392,7 +1397,7 @@ async function refreshHomeData(){
   finally { refreshInFlight = null; }
 }
 function goHome(){
-  S.view = "home"; S.screen = null; S.review = null; S.reg = null;
+  S.view = "home"; S.screen = null; S.review = null; S.reviewPick = null; S.reg = null;
   S.hubSet = null; S.hubData = null; S.bigDrill = null; S.goku = null; S.greg = null; S.photoReg = null; S.preview = null;
   S.matomeKanji = false;
   render();
@@ -1488,12 +1493,21 @@ function openMatome(){
   render();
   window.scrollTo({ top: 0 });
 }
-function matomeKanjiSets(){ return S.sets.slice(0, 3); }
-function matomeGokuSets(){ return S.gokuSets.slice(0, 3); }
+/* まとめの対象は初期状態では最新の3回分。まとめ画面で選んだ場合はその選択（最大3回分）を使う。 */
+function matomeKanjiSets(){
+  if (S.matomeKanjiPick) return S.sets.filter((s)=>S.matomeKanjiPick.includes(s.id));
+  return S.sets.slice(0, 3);
+}
+function matomeGokuSets(){
+  if (S.matomeGokuPick) return S.gokuSets.filter((s)=>S.matomeGokuPick.includes(s.id));
+  return S.gokuSets.slice(0, 3);
+}
+function matomeKanjiPickIds(){ return S.matomeKanjiPick ?? S.sets.slice(0, 3).map((s)=>s.id); }
+function matomeGokuPickIds(){ return S.matomeGokuPick ?? S.gokuSets.slice(0, 3).map((s)=>s.id); }
 async function openMatomeKanji(){
   const targets = matomeKanjiSets();
   if (targets.length === 0) return;
-  const pseudo = { id: -101, textbook: "まとめ", title: "漢字 3回分" };
+  const pseudo = { id: -101, textbook: "まとめ", title: `漢字 ${targets.length}回分` };
   S.hubSet = pseudo;
   S.matomeKanji = true;
   S.view = "hub";
@@ -1518,7 +1532,7 @@ async function openMatomeGoku(){
   const targets = matomeGokuSets();
   if (targets.length === 0) return;
   const catById = new Map(targets.map((s)=>[s.id, s.category]));
-  const pseudo = { id: -102, category: "まとめ", title: "語句 3回分", textbook: "", pages: "" };
+  const pseudo = { id: -102, category: "まとめ", title: `語句 ${targets.length}回分`, textbook: "", pages: "" };
   S.goku = { set: pseudo, items: [], screen: { mode: "menu" }, kirby: randomKirbyKey(), loading: true, error: false, matome: true };
   S.view = "goku";
   render();
@@ -1536,6 +1550,9 @@ function matomeHtml(){
   const ks = matomeKanjiSets();
   const gs = matomeGokuSets();
   const joinLabels = (arr, fmt)=>arr.map(fmt).join("、");
+  const kPick = matomeKanjiPickIds();
+  const gPick = matomeGokuPickIds();
+  const pickBtn = (action, id, selected, label)=>`<button type="button" data-action="${action}" data-id="${id}" aria-pressed="${selected}" aria-label="${esc(label)}をまとめの対象に${selected ? "から外す" : "入れる"}" class="font-round rounded-full px-4 py-2 text-left text-sm font-bold ${selected ? "bg-[var(--accent-blue)] text-white" : "border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"}">${selected ? "✓ " : ""}${esc(label)}</button>`;
   return `<div class="flex flex-col gap-4">
     <div class="flex items-center justify-between">
       <button type="button" data-action="matome-back" aria-label="もどる" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-1.5 text-sm font-bold text-[var(--text)]">← もどる</button>
@@ -1555,7 +1572,19 @@ function matomeHtml(){
       <span class="font-round text-2xl font-bold text-[var(--accent-green)]">語句のまとめ</span>
       <span class="mt-0.5 block text-sm text-[var(--dim)]">${esc(joinLabels(gs, (s)=>s.title))}</span>
     </button>` : ""}
-    ${ks.length === 0 && gs.length === 0 ? `<p class="py-6 text-center font-bold text-[var(--dim)]">まだセットがありません</p>` : ""}
+    ${ks.length === 0 && gs.length === 0 && S.sets.length === 0 && S.gokuSets.length === 0 ? `<p class="py-6 text-center font-bold text-[var(--dim)]">まだセットがありません</p>` : ""}
+    ${S.sets.length ? `<section aria-label="漢字の対象をえらぶ">
+      <h3 class="font-round text-base font-bold text-[var(--text)]">漢字の対象（3回分まで）</h3>
+      <div class="mt-2 flex flex-col gap-2">
+        ${S.sets.map((s)=>pickBtn("matome-pick-kanji", s.id, kPick.includes(s.id), labelOfSet(s))).join("")}
+      </div>
+    </section>` : ""}
+    ${S.gokuSets.length ? `<section aria-label="語句の対象をえらぶ">
+      <h3 class="font-round text-base font-bold text-[var(--text)]">語句の対象（3回分まで）</h3>
+      <div class="mt-2 flex flex-col gap-2">
+        ${S.gokuSets.map((s)=>pickBtn("matome-pick-goku", s.id, gPick.includes(s.id), labelOfGokuSet(s))).join("")}
+      </div>
+    </section>` : ""}
   </div>`;
 }
 function bindMatome(){
@@ -1563,9 +1592,25 @@ function bindMatome(){
   on("matome-back", ()=>goHome());
   on("matome-kanji", ()=>openMatomeKanji());
   on("matome-goku", ()=>openMatomeGoku());
+  on("matome-pick-kanji", (b)=>{
+    const id = Number(b.dataset.id);
+    let pick = matomeKanjiPickIds();
+    if (pick.includes(id)) pick = pick.filter((x)=>x !== id);
+    else { if (pick.length >= 3) return; pick = [...pick, id]; }
+    S.matomeKanjiPick = pick;
+    render();
+  });
+  on("matome-pick-goku", (b)=>{
+    const id = Number(b.dataset.id);
+    let pick = matomeGokuPickIds();
+    if (pick.includes(id)) pick = pick.filter((x)=>x !== id);
+    else { if (pick.length >= 3) return; pick = [...pick, id]; }
+    S.matomeGokuPick = pick;
+    render();
+  });
 }
 /* ================= バージョン管理（キャッシュ対策） ================= */
-const APP_VERSION = "2026.12.04.19";
+const APP_VERSION = "2026.12.04.20";
 function checkForUpdate(){
   try {
     if (sessionStorage.getItem("kanjiUpdateChecked") === APP_VERSION) return;
@@ -1629,6 +1674,54 @@ function groupMistakes(items){
     byLabel.get(label).items.push(m);
   }
   return groups;
+}
+/* ================= 復習の回えらび =================
+   復習ボタン（トップ画面・保護者コーナー共通）を押すと、まず回（セット）を選ぶ。
+   未直しのある回が1つだけなら、選択画面を挟まずそのまま始める。 */
+const REVIEW_PICK_TITLES = { reading: "読みの復習", writing: "書きの復習", meaning: "意味の復習", fill: "穴埋めの復習", test: "書き取りの復習" };
+function openReviewPick(target, kind){
+  const src = target === "kanji" ? S.mistakes : S.gokuMistakes;
+  const groups = groupMistakes(src.filter((m)=>m.kind === kind && m.status !== "done"));
+  if (groups.length === 0) return;
+  if (groups.length === 1){ startPickedReview(target, kind, groups[0].label); return; }
+  S.reviewPick = { target, kind };
+  S.view = "reviewPick";
+  render();
+}
+function startPickedReview(target, kind, label){
+  S.reviewPick = null;
+  if (target === "kanji"){
+    const items = S.mistakes.filter((m)=>m.kind === kind && m.status !== "done" && (m.setLabel || "その他") === label);
+    if (items.length === 0) return;
+    if (kind === "reading"){ initReadingReview(items, S.mistakes.filter((m)=>m.kind === "reading" && m.status !== "done")); S.view = "reviewReading"; }
+    else { initMistakeReview(items, "書きの復習"); S.view = "reviewWriting"; }
+    render();
+  } else {
+    startGokuReview(S.gokuMistakes.filter((m)=>m.kind === kind && m.status !== "done" && (m.setLabel || "その他") === label), kind);
+  }
+}
+function reviewPickHtml(){
+  const p = S.reviewPick;
+  if (!p) return "";
+  const src = p.target === "kanji" ? S.mistakes : S.gokuMistakes;
+  const groups = groupMistakes(src.filter((m)=>m.kind === p.kind && m.status !== "done"));
+  return `<div class="flex flex-col gap-4">
+    <div>
+      <button type="button" data-action="pick-back" aria-label="もどる" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-1.5 text-sm font-bold text-[var(--text)]">← もどる</button>
+    </div>
+    <h2 class="font-display text-3xl font-bold text-[var(--text)]">${esc(REVIEW_PICK_TITLES[p.kind] || "復習")}</h2>
+    <p class="font-round text-base font-bold text-[var(--dim)]">どの回を復習しますか？</p>
+    <div class="flex flex-col gap-3">
+      ${groups.map((g)=>`<button type="button" data-action="pick-set" data-label="${esc(g.label)}" aria-label="${esc(g.label)}を復習する" class="stitch rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] card-pop px-5 py-4 text-left">
+        <span class="font-round text-xl font-bold text-[var(--text)]">${esc(g.label)}</span>
+      </button>`).join("")}
+    </div>
+  </div>`;
+}
+function bindReviewPick(){
+  const on = (action, fn)=>document.querySelectorAll(`[data-action="${action}"]`).forEach((b)=>b.addEventListener("click", ()=>fn(b)));
+  on("pick-back", ()=>goHome());
+  on("pick-set", (b)=>{ const p = S.reviewPick; if (p) startPickedReview(p.target, p.kind, b.dataset.label); });
 }
 function homeHtml(){
   const sets = S.sets;
@@ -1705,6 +1798,17 @@ function homeHtml(){
     </button>
   </section>`;
 
+  /* まちがいの復習は、トップ画面ではボタンだけ出す（件数・一覧は出さない）。
+     押すと回を選ぶ画面に進み、選んだ回の分だけ復習する。 */
+  const openReadingTop = allMistakes.some((m)=>m.kind === "reading" && m.status !== "done");
+  const openWritingTop = allMistakes.some((m)=>m.kind === "writing" && m.status !== "done");
+  if (openReadingTop || openWritingTop){
+    html += `<section aria-label="まちがえた問題の復習" class="flex flex-col gap-3">
+      ${openReadingTop ? `<button type="button" data-action="open-review-reading" aria-label="読みの復習をはじめる" class="font-round w-full rounded-full bg-[var(--accent-blue)] btn-pop px-5 py-3.5 text-lg font-bold text-white">読みの復習をする</button>` : ""}
+      ${openWritingTop ? `<button type="button" data-action="open-review-writing" aria-label="書きの復習をはじめる" class="font-round w-full rounded-full bg-[var(--accent)] btn-pop px-5 py-3.5 text-lg font-bold text-white">書きの復習をする</button>` : ""}
+    </section>`;
+  }
+
   /* 保護者コーナー */
   html += `<section aria-label="保護者コーナー" class="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 py-4">
     <button type="button" data-action="toggle-parent" aria-expanded="${S.parentOpen}" aria-label="${S.parentOpen ? "保護者コーナーを閉じる" : "保護者コーナーを開く"}" class="font-round flex w-full items-center justify-between gap-2 text-left">
@@ -1763,7 +1867,8 @@ function homeHtml(){
       const doneMistakes = allMistakes.filter((m)=>m.status === "done");
       const readingAll = openMistakes.filter((m)=>m.kind === "reading");
       const writingAll = openMistakes.filter((m)=>m.kind === "writing");
-      const visibleMistakes = S.showResolvedKanji ? allMistakes : openMistakes;
+      /* 記録は回ごとの見出しだけを並べ、タップした回だけ中を開く（アコーディオン）。
+         直し済みは「直し済みを表示する」を押したときだけ、開いている回の中に出す。 */
       html += `<section aria-label="まちがえた問題の記録">
         <h3 class="font-round text-lg font-bold text-[var(--text)]">まちがえた問題の記録（${openMistakes.length}件）${doneMistakes.length > 0 ? `<span class="ml-2 text-sm font-bold text-[var(--dim)]">直し済み ${doneMistakes.length} 件</span>` : ""}</h3>
         <div class="mt-3 flex flex-col gap-2">
@@ -1771,23 +1876,35 @@ function homeHtml(){
           ${writingAll.length > 0 ? `<button type="button" data-action="open-review-writing" aria-label="書きの復習をはじめる" class="font-round w-full rounded-full bg-[var(--accent)] btn-pop px-5 py-3 text-base font-bold text-white">書きの復習をする（${writingAll.length}件・紙に書く）</button>` : ""}
           ${doneMistakes.length > 0 ? `<button type="button" data-action="toggle-resolved-kanji" aria-pressed="${S.showResolvedKanji}" aria-label="${S.showResolvedKanji ? "直し済みの問題をかくす" : "直し済みの問題を表示する"}" class="font-round self-start rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-1.5 text-sm font-bold text-[var(--dim)]">${S.showResolvedKanji ? "直し済みをかくす" : `直し済みを表示する（${doneMistakes.length}件）`}</button>` : ""}
         </div>
-        ${visibleMistakes.length > 0 ? groupMistakes(visibleMistakes).map((grp)=>`
-        <p class="mt-3 font-round text-sm font-bold text-[var(--dim)]">${esc(grp.label)}（${grp.items.length}件）</p>
-        <ul class="mt-1.5 flex flex-col gap-2">${grp.items.map((m)=>{
-          const open = S.openMistakeId === m.id;
-          return `<li class="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2">
-            <button type="button" data-action="toggle-mistake" data-id="${m.id}" aria-expanded="${open}" aria-label="${esc(m.word)}の詳細を${open ? "閉じる" : "開く"}" class="flex w-full items-center justify-between gap-2 text-left">
-              <span class="min-w-0 truncate text-base text-[var(--text)]">
-                <span class="font-display font-bold">${esc(m.word)}</span>${m.reading ? `<span class="ml-1.5 text-sm text-[var(--dim)]">（${esc(m.reading)}）</span>` : ""}<span class="ml-2 text-xs text-[var(--dim)]">${m.kind === "reading" ? "読み" : "書き"}・${m.wrongCount}回</span>
-              </span>
-              <span aria-hidden="true" class="shrink-0 text-[var(--dim)]">${open ? "▾" : "▸"}</span>
-            </button>
-            ${open ? `<div class="mt-2 flex items-center justify-between gap-3 border-t border-[var(--border)] pt-2">
-              <span class="min-w-0 text-xs text-[var(--dim)]">${m.kind === "reading" ? "読み" : "書き"}・${m.wrongCount}回まちがえた・${m.status === "done" ? "直しおわり" : "まだ直していない"}${m.setLabel ? `・${esc(m.setLabel)}` : ""}</span>
-              <button type="button" data-action="review-one" data-id="${m.id}" aria-label="${esc(m.word)}を復習する" class="font-round shrink-0 rounded-full border border-[var(--accent-blue)] bg-[var(--surface)] px-4 py-2 text-sm font-bold text-[var(--accent-blue)]">復習する</button>
-            </div>` : ""}
-          </li>`;
-        }).join("")}</ul>`).join("") : `<p class="mt-3 text-sm text-[var(--dim)]">まだ直していない問題はありません。</p>`}
+        ${groupMistakes(allMistakes).map((grp)=>{
+          const gOpen = grp.items.filter((m)=>m.status !== "done");
+          const gDone = grp.items.filter((m)=>m.status === "done");
+          if (gOpen.length === 0 && !(S.showResolvedKanji && gDone.length > 0)) return "";
+          const isOpen = S.openKanjiMistakeGroup === grp.label;
+          const shown = isOpen ? [...gOpen, ...(S.showResolvedKanji ? gDone : [])] : [];
+          return `<div class="mt-3">
+          <button type="button" data-action="toggle-mistake-group" data-label="${esc(grp.label)}" aria-expanded="${isOpen}" aria-label="${esc(grp.label)}の記録を${isOpen ? "閉じる" : "開く"}" class="font-round flex w-full items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-left">
+            <span class="text-sm font-bold text-[var(--text)]">${esc(grp.label)}（${gOpen.length}件${S.showResolvedKanji && gDone.length > 0 ? `・直し済み${gDone.length}件` : ""}）</span>
+            <span aria-hidden="true" class="shrink-0 text-[var(--dim)]">${isOpen ? "▾" : "▸"}</span>
+          </button>
+          ${isOpen ? `<ul class="mt-1.5 flex flex-col gap-2">${shown.map((m)=>{
+            const open = S.openMistakeId === m.id;
+            return `<li class="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2">
+              <button type="button" data-action="toggle-mistake" data-id="${m.id}" aria-expanded="${open}" aria-label="${esc(m.word)}の詳細を${open ? "閉じる" : "開く"}" class="flex w-full items-center justify-between gap-2 text-left">
+                <span class="min-w-0 truncate text-base text-[var(--text)]">
+                  <span class="font-display font-bold">${esc(m.word)}</span>${m.reading ? `<span class="ml-1.5 text-sm text-[var(--dim)]">（${esc(m.reading)}）</span>` : ""}<span class="ml-2 text-xs text-[var(--dim)]">${m.kind === "reading" ? "読み" : "書き"}・${m.wrongCount}回</span>
+                </span>
+                <span aria-hidden="true" class="shrink-0 text-[var(--dim)]">${open ? "▾" : "▸"}</span>
+              </button>
+              ${open ? `<div class="mt-2 flex items-center justify-between gap-3 border-t border-[var(--border)] pt-2">
+                <span class="min-w-0 text-xs text-[var(--dim)]">${m.kind === "reading" ? "読み" : "書き"}・${m.wrongCount}回まちがえた・${m.status === "done" ? "直しおわり" : "まだ直していない"}${m.setLabel ? `・${esc(m.setLabel)}` : ""}</span>
+                <button type="button" data-action="review-one" data-id="${m.id}" aria-label="${esc(m.word)}を復習する" class="font-round shrink-0 rounded-full border border-[var(--accent-blue)] bg-[var(--surface)] px-4 py-2 text-sm font-bold text-[var(--accent-blue)]">復習する</button>
+              </div>` : ""}
+            </li>`;
+          }).join("")}</ul>` : ""}
+        </div>`;
+        }).join("")}
+        ${openMistakes.length === 0 && !S.showResolvedKanji ? `<p class="mt-3 text-sm text-[var(--dim)]">まだ直していない問題はありません。</p>` : ""}
       </section>`;
     }
     if (S.gokuMistakes.length > 0){
@@ -1796,7 +1913,7 @@ function homeHtml(){
       const gMeaningAll = gOpen.filter((m)=>m.kind === "meaning");
       const gFillAll = gOpen.filter((m)=>m.kind === "fill");
       const gTestAll = gOpen.filter((m)=>m.kind === "test");
-      const gVisible = S.showResolvedGoku ? S.gokuMistakes : gOpen;
+      /* 漢字の記録と同じく、回ごとの見出し＋アコーディオン。直し済みは開いている回の中だけ。 */
       html += `<section aria-label="語句のまちがい記録">
         <h3 class="font-round text-lg font-bold text-[var(--text)]">語句のまちがい記録（${gOpen.length}件）${gDone.length > 0 ? `<span class="ml-2 text-sm font-bold text-[var(--dim)]">直し済み ${gDone.length} 件</span>` : ""}</h3>
         <div class="mt-3 flex flex-col gap-2">
@@ -1805,23 +1922,35 @@ function homeHtml(){
           ${gTestAll.length > 0 ? `<button type="button" data-action="open-goku-review-test" aria-label="書き取りの復習をはじめる" class="font-round w-full rounded-full bg-[var(--accent)] btn-pop px-5 py-3 text-base font-bold text-white">書き取りの復習をする（${gTestAll.length}件・紙に書く）</button>` : ""}
           ${gDone.length > 0 ? `<button type="button" data-action="toggle-resolved-goku" aria-pressed="${S.showResolvedGoku}" aria-label="${S.showResolvedGoku ? "直し済みの語句をかくす" : "直し済みの語句を表示する"}" class="font-round self-start rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-1.5 text-sm font-bold text-[var(--dim)]">${S.showResolvedGoku ? "直し済みをかくす" : `直し済みを表示する（${gDone.length}件）`}</button>` : ""}
         </div>
-        ${gVisible.length > 0 ? groupMistakes(gVisible).map((grp)=>`
-        <p class="mt-3 font-round text-sm font-bold text-[var(--dim)]">${esc(grp.label)}（${grp.items.length}件）</p>
-        <ul class="mt-1.5 flex flex-col gap-2">${grp.items.map((m)=>{
-          const open = S.openGokuMistakeId === m.id;
-          return `<li class="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2">
-            <button type="button" data-action="toggle-goku-mistake" data-id="${m.id}" aria-expanded="${open}" aria-label="${esc(m.word)}の詳細を${open ? "閉じる" : "開く"}" class="flex w-full items-center justify-between gap-2 text-left">
-              <span class="min-w-0 truncate text-base text-[var(--text)]">
-                <span class="font-display font-bold">${esc(m.word)}</span>${m.reading ? `<span class="ml-1.5 text-sm text-[var(--dim)]">（${esc(m.reading)}）</span>` : ""}<span class="ml-2 text-xs text-[var(--dim)]">${m.kind === "meaning" ? "意味" : m.kind === "test" ? "書き取り" : "穴埋め"}・${m.wrongCount}回</span>
-              </span>
-              <span aria-hidden="true" class="shrink-0 text-[var(--dim)]">${open ? "▾" : "▸"}</span>
-            </button>
-            ${open ? `<div class="mt-2 flex items-center justify-between gap-3 border-t border-[var(--border)] pt-2">
-              <span class="min-w-0 text-xs text-[var(--dim)]">${m.kind === "meaning" ? "意味" : m.kind === "test" ? "書き取り" : "穴埋め"}・${m.wrongCount}回まちがえた・${m.status === "done" ? "直しおわり" : "まだ直していない"}${m.setLabel ? `・${esc(m.setLabel)}` : ""}</span>
-              <button type="button" data-action="goku-review-one" data-id="${m.id}" aria-label="${esc(m.word)}を復習する" class="font-round shrink-0 rounded-full border border-[var(--accent-blue)] bg-[var(--surface)] px-4 py-2 text-sm font-bold text-[var(--accent-blue)]">復習する</button>
-            </div>` : ""}
-          </li>`;
-        }).join("")}</ul>`).join("") : `<p class="mt-3 text-sm text-[var(--dim)]">まだ直していない語句はありません。</p>`}
+        ${groupMistakes(S.gokuMistakes).map((grp)=>{
+          const ggOpen = grp.items.filter((m)=>m.status !== "done");
+          const ggDone = grp.items.filter((m)=>m.status === "done");
+          if (ggOpen.length === 0 && !(S.showResolvedGoku && ggDone.length > 0)) return "";
+          const isOpen = S.openGokuMistakeGroup === grp.label;
+          const shown = isOpen ? [...ggOpen, ...(S.showResolvedGoku ? ggDone : [])] : [];
+          return `<div class="mt-3">
+          <button type="button" data-action="toggle-goku-mistake-group" data-label="${esc(grp.label)}" aria-expanded="${isOpen}" aria-label="${esc(grp.label)}の記録を${isOpen ? "閉じる" : "開く"}" class="font-round flex w-full items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-left">
+            <span class="text-sm font-bold text-[var(--text)]">${esc(grp.label)}（${ggOpen.length}件${S.showResolvedGoku && ggDone.length > 0 ? `・直し済み${ggDone.length}件` : ""}）</span>
+            <span aria-hidden="true" class="shrink-0 text-[var(--dim)]">${isOpen ? "▾" : "▸"}</span>
+          </button>
+          ${isOpen ? `<ul class="mt-1.5 flex flex-col gap-2">${shown.map((m)=>{
+            const open = S.openGokuMistakeId === m.id;
+            return `<li class="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2">
+              <button type="button" data-action="toggle-goku-mistake" data-id="${m.id}" aria-expanded="${open}" aria-label="${esc(m.word)}の詳細を${open ? "閉じる" : "開く"}" class="flex w-full items-center justify-between gap-2 text-left">
+                <span class="min-w-0 truncate text-base text-[var(--text)]">
+                  <span class="font-display font-bold">${esc(m.word)}</span>${m.reading ? `<span class="ml-1.5 text-sm text-[var(--dim)]">（${esc(m.reading)}）</span>` : ""}<span class="ml-2 text-xs text-[var(--dim)]">${m.kind === "meaning" ? "意味" : m.kind === "test" ? "書き取り" : "穴埋め"}・${m.wrongCount}回</span>
+                </span>
+                <span aria-hidden="true" class="shrink-0 text-[var(--dim)]">${open ? "▾" : "▸"}</span>
+              </button>
+              ${open ? `<div class="mt-2 flex items-center justify-between gap-3 border-t border-[var(--border)] pt-2">
+                <span class="min-w-0 text-xs text-[var(--dim)]">${m.kind === "meaning" ? "意味" : m.kind === "test" ? "書き取り" : "穴埋め"}・${m.wrongCount}回まちがえた・${m.status === "done" ? "直しおわり" : "まだ直していない"}${m.setLabel ? `・${esc(m.setLabel)}` : ""}</span>
+                <button type="button" data-action="goku-review-one" data-id="${m.id}" aria-label="${esc(m.word)}を復習する" class="font-round shrink-0 rounded-full border border-[var(--accent-blue)] bg-[var(--surface)] px-4 py-2 text-sm font-bold text-[var(--accent-blue)]">復習する</button>
+              </div>` : ""}
+            </li>`;
+          }).join("")}</ul>` : ""}
+        </div>`;
+        }).join("")}
+        ${gOpen.length === 0 && !S.showResolvedGoku ? `<p class="mt-3 text-sm text-[var(--dim)]">まだ直していない語句はありません。</p>` : ""}
       </section>`;
     }
     if (S.results.length > 0){
@@ -2177,9 +2306,9 @@ function bindHome(){
     const m = S.gokuMistakes.find((x)=>x.id === Number(b.dataset.id));
     if (m) startGokuReview([m], m.kind);
   });
-  on("open-goku-review-meaning", ()=>startGokuReview(S.gokuMistakes.filter((m)=>m.kind === "meaning" && m.status !== "done"), "meaning"));
-  on("open-goku-review-fill", ()=>startGokuReview(S.gokuMistakes.filter((m)=>m.kind === "fill" && m.status !== "done"), "fill"));
-  on("open-goku-review-test", ()=>startGokuReview(S.gokuMistakes.filter((m)=>m.kind === "test" && m.status !== "done"), "test"));
+  on("open-goku-review-meaning", ()=>openReviewPick("goku", "meaning"));
+  on("open-goku-review-fill", ()=>openReviewPick("goku", "fill"));
+  on("open-goku-review-test", ()=>openReviewPick("goku", "test"));
   on("toggle-parent", ()=>{
     if (!S.parentOpen) restorePinUnlock();
     S.parentOpen = !S.parentOpen;
@@ -2226,18 +2355,14 @@ function bindHome(){
   on("review-one", (b)=>{
     const m = S.mistakes.find((x)=>x.id === Number(b.dataset.id));
     if (!m) return;
-    if (m.kind === "reading"){ initReadingReview([m]); S.view = "reviewReading"; }
+    if (m.kind === "reading"){ initReadingReview([m], S.mistakes.filter((x)=>x.kind === "reading" && x.status !== "done")); S.view = "reviewReading"; }
     else { initMistakeReview([m], "書きの復習"); S.view = "reviewWriting"; }
     render();
   });
-  on("open-review-reading", ()=>{
-    initReadingReview(S.mistakes.filter((m)=>m.kind === "reading" && m.status !== "done"));
-    S.view = "reviewReading"; render();
-  });
-  on("open-review-writing", ()=>{
-    initMistakeReview(S.mistakes.filter((m)=>m.kind === "writing" && m.status !== "done"), "書きの復習");
-    S.view = "reviewWriting"; render();
-  });
+  on("open-review-reading", ()=>openReviewPick("kanji", "reading"));
+  on("open-review-writing", ()=>openReviewPick("kanji", "writing"));
+  on("toggle-mistake-group", (b)=>{ const l = b.dataset.label; S.openKanjiMistakeGroup = S.openKanjiMistakeGroup === l ? null : l; render(); });
+  on("toggle-goku-mistake-group", (b)=>{ const l = b.dataset.label; S.openGokuMistakeGroup = S.openGokuMistakeGroup === l ? null : l; render(); });
   on("toggle-resolved-kanji", ()=>{ S.showResolvedKanji = !S.showResolvedKanji; render(); });
   on("toggle-resolved-goku", ()=>{ S.showResolvedGoku = !S.showResolvedGoku; render(); });
   on("pin-change-toggle", ()=>{ if (S.pinChange) S.pinChange.open = !S.pinChange.open; render(); });
@@ -4125,9 +4250,10 @@ function bindMistakeReview(){
   });
 }
 /* ================= 読みの復習 ================= */
-function initReadingReview(mistakes){
+function initReadingReview(mistakes, pool){
   const items = mistakes.filter((m)=>m.kind === "reading" && m.reading);
-  const allQuestions = items.map((m)=>({ mistake: m, choices: buildHistoryReadingChoices(m, mistakes) }));
+  const choicePool = pool && pool.length > 0 ? pool : mistakes;
+  const allQuestions = items.map((m)=>({ mistake: m, choices: buildHistoryReadingChoices(m, choicePool) }));
   S.review = {
     kind: "reading", allQuestions, roundQuestions: allQuestions, round: 1, phase: "quiz",
     idx: 0, picked: null, firstRoundCorrect: 0,
