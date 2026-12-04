@@ -250,6 +250,68 @@ input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
 .p-4 { padding: 1rem; }
 .place-items-center { place-items: center; }
 .grid { display: grid; }
+/* ホームのセット一覧：3行（漢字・語句・まとめ回）の外寸を統一する。
+   装飾（太枠＋カービィ＋ラベル）付きの行も、固定高さ＋border-box で他行と同寸にする。 */
+.home-row { box-sizing: border-box; height: 8.5rem; display: flex; flex-direction: column; justify-content: center; }
+
+/* ===== 印刷シート（テキスト「練習問題」と同じ体裁） =====
+   縦書き・右から左。右端に角丸の「練習問題」縦バナー、その左に指示文、
+   問題ブロック（□は番号の上、番号は全角、対象部分に傍線）の直下に解答枠の列。
+   ページ下部にページ番号。--ppu は画面プレビュー用の縮小単位（印刷時は 1mm）。 */
+.print-pages { display: flex; flex-direction: column; align-items: center; gap: 1.25rem; }
+.print-page {
+  --ppu: calc(min(640px, 100vw - 2rem) / 210);
+  position: relative; flex: none;
+  width: calc(var(--ppu) * 210); height: calc(var(--ppu) * 297);
+  background: #fff; color: #1c1a17;
+  padding: calc(var(--ppu) * 11) calc(var(--ppu) * 10) calc(var(--ppu) * 9);
+  box-shadow: 0 4px 18px rgba(30, 20, 10, 0.20);
+  font-family: "Shippori Mincho", "Hiragino Mincho ProN", "YuMincho", "Yu Mincho", serif;
+  overflow: hidden;
+}
+.pp-block + .pp-block { margin-top: calc(var(--ppu) * 5); }
+.pp-qrow { display: flex; flex-direction: row-reverse; height: calc(var(--ppu) * 90); }
+.pp-banner { flex: none; width: calc(var(--ppu) * 13.5); margin-left: calc(var(--ppu) * 2.5); background: #e4e4e4; border: calc(var(--ppu) * 0.35) solid #8a8a8a; border-radius: calc(var(--ppu) * 6); display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: calc(var(--ppu) * 5) 0; }
+.pp-blines { width: calc(var(--ppu) * 7); height: calc(var(--ppu) * 1.5); border-top: calc(var(--ppu) * 0.4) solid #8a8a8a; border-bottom: calc(var(--ppu) * 0.4) solid #8a8a8a; }
+.pp-btext { writing-mode: vertical-rl; text-orientation: upright; font-size: calc(var(--ppu) * 6.8); font-weight: 800; letter-spacing: 0.28em; }
+.pp-inst { flex: none; width: calc(var(--ppu) * 8.6); margin-left: calc(var(--ppu) * 2); writing-mode: vertical-rl; text-orientation: upright; font-size: calc(var(--ppu) * 2.9); line-height: 1.45; }
+.pp-q { flex: none; width: calc(var(--ppu) * var(--pp-colw, 14.6)); writing-mode: vertical-rl; text-orientation: upright; font-size: calc(var(--ppu) * 4.1); line-height: 1.5; padding: 0 calc(var(--ppu) * 0.6); overflow: hidden; display: flex; flex-direction: row; align-items: center; }
+/* ↑縦書き（vertical-rl）では flex-direction: row の主軸が縦（インライン方向）になる */
+.pp-check { flex: none; width: calc(var(--ppu) * 2.7); height: calc(var(--ppu) * 2.7); border: calc(var(--ppu) * 0.3) solid #333; margin-bottom: calc(var(--ppu) * 1.4); }
+/* 問題番号：横書きの (1) をそのまま-90度回転させて縦の列に入れる（写真の体裁）。
+   縦書きフロー内の回転は配置が崩れるため、番号専用の枠（.pp-numwrap）の中で
+   絶対配置＋中央基準で回転させ、列の軸に確実に中央寄せする。 */
+.pp-numwrap { flex: none; position: relative; width: 100%; height: calc(var(--ppu) * 7); margin-bottom: calc(var(--ppu) * 0.8); }
+.pp-num { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-90deg); writing-mode: horizontal-tb; white-space: nowrap; line-height: 1; font-size: calc(var(--ppu) * 3.1); }
+.pp-sent { display: block; flex: 1 1 auto; min-height: 0; }
+/* 句読点を縦書き位置（字の右上）へ */
+.pp-punct { position: relative; top: calc(var(--ppu) * -1.8); }
+.pp-tgt { text-decoration: underline; text-decoration-thickness: calc(var(--ppu) * 0.28); text-underline-offset: calc(var(--ppu) * 0.8); }
+.pp-arow { display: flex; flex-direction: row-reverse; margin-top: calc(var(--ppu) * 2.5); }
+/* バナー＋指示文のあるブロックでは、解答枠の列をバナー・指示文の下には置かず、
+   問題の列が並ぶ範囲の幅にそろえる（テキストの体裁どおり）。 */
+.pp-block.has-head .pp-arow { margin-right: calc(var(--ppu) * 26.5); }
+/* 解答枠の高さは問題列の長さの半分弱（写真の実測比率：約0.43） */
+.pp-ans { flex: none; width: calc(var(--ppu) * var(--pp-colw, 14.6)); height: calc(var(--ppu) * 39); border: calc(var(--ppu) * 0.3) solid #333; text-align: center; padding-top: calc(var(--ppu) * 0.8); }
+.pp-ans + .pp-ans { border-right: none; }
+.pp-ans-num { font-size: calc(var(--ppu) * 3); }
+.pp-pageno { position: absolute; right: calc(var(--ppu) * 11); bottom: calc(var(--ppu) * 3.5); font-size: calc(var(--ppu) * 3.4); }
+.pp-ans-head { font-size: calc(var(--ppu) * 6.5); font-weight: 800; border-bottom: calc(var(--ppu) * 0.4) solid #333; padding-bottom: calc(var(--ppu) * 2); }
+.pp-ans-set { font-size: calc(var(--ppu) * 3.8); margin-top: calc(var(--ppu) * 2.5); }
+.pp-ans-sec { font-size: calc(var(--ppu) * 4.6); font-weight: 800; margin-top: calc(var(--ppu) * 6); }
+.pp-ans-list { columns: 3; column-gap: calc(var(--ppu) * 8); font-size: calc(var(--ppu) * 3.7); line-height: 2; margin-top: calc(var(--ppu) * 2); }
+.pp-ans-item { display: block; break-inside: avoid; }
+@media print {
+  @page { size: A4 portrait; margin: 0; }
+  body { background: #fff !important; }
+  #toast { display: none !important; }
+  .star-bg { background: #fff !important; }
+  .star-bg > main { max-width: none !important; margin: 0 !important; padding: 0 !important; }
+  .print-head { display: none !important; }
+  .print-pages { display: block; }
+  .print-page { --ppu: 1mm; height: calc(var(--ppu) * 296.8); box-shadow: none; page-break-after: always; page-break-inside: avoid; break-after: page; }
+  .print-page:last-child { page-break-after: auto; break-after: auto; }
+}
 </style>
 </head>
 <body>
@@ -1281,6 +1343,7 @@ const S = {
   reviewPick: null, reviewSet: null,
   matomeKanjiPick: null, matomeGokuPick: null,
   bigDrill: null,
+  print: null, printReturn: null,
   loading: true,
   homeKirby: null, hubKirby: null,
 };
@@ -1311,6 +1374,7 @@ function navSnapshot(){
     goku: S.goku, review: S.review, reviewPick: S.reviewPick, reviewSet: S.reviewSet, reg: S.reg, greg: S.greg, photoReg: S.photoReg, preview: S.preview,
     selectedSetId: S.selectedSetId, selectedGokuId: S.selectedGokuId,
     matomeKanji: S.matomeKanji, bigDrill: S.bigDrill,
+    print: S.print, printReturn: S.printReturn,
     parentOpen: S.parentOpen, parentUnlocked: S.parentUnlocked,
   });
 }
@@ -1321,6 +1385,7 @@ function navRestore(snap){
   S.goku = snap.goku; S.review = snap.review; S.reviewPick = snap.reviewPick; S.reviewSet = snap.reviewSet; S.reg = snap.reg; S.greg = snap.greg; S.photoReg = snap.photoReg; S.preview = snap.preview;
   S.selectedSetId = snap.selectedSetId; S.selectedGokuId = snap.selectedGokuId;
   S.matomeKanji = snap.matomeKanji; S.bigDrill = snap.bigDrill;
+  S.print = snap.print; S.printReturn = snap.printReturn;
   S.parentOpen = snap.parentOpen; S.parentUnlocked = snap.parentUnlocked;
 }
 function navKey(){
@@ -1333,6 +1398,7 @@ function navKey(){
   else if (v === "preview") k = "preview:" + (S.preview ? S.preview.type + ":" + S.preview.set.id : "?");
   else if (v === "reviewPick") k = "reviewPick:" + (S.reviewPick ? S.reviewPick.target + ":" + (S.reviewPick.label || "") : "?");
   else if (v === "reviewSet") k = "reviewSet:" + (S.reviewSet ? S.reviewSet.target + ":" + S.reviewSet.kind + ":" + S.reviewSet.label : "?");
+  else if (v === "print") k = "print:" + (S.print ? S.print.type : "?") + ":" + (S.printReturn || "");
   if (S.bigDrill) k += ":big";
   return k;
 }
@@ -1391,6 +1457,7 @@ function render(){
   else if (S.view === "matome") inner = matomeHtml();
   else if (S.view === "manage") inner = manageHtml();
   else if (S.view === "preview") inner = previewHtml();
+  else if (S.view === "print") inner = printHtml();
   app.innerHTML = `<div class="star-bg min-h-screen"><main class="mx-auto w-full max-w-2xl px-4 pt-4 pb-10">${inner}</main></div>` + bigKanjiOverlayHtml();
   bindCurrent();
   navSync();
@@ -1413,6 +1480,7 @@ function bindCurrent(){
   else if (S.view === "matome") bindMatome();
   else if (S.view === "manage") bindManage();
   else if (S.view === "preview") bindPreview();
+  else if (S.view === "print") bindPrint();
 }
 /* 取得の重複防止（監査#9）：記録系の関数とフィニッシュ処理が続けて呼んでも、
    実行中の取得があればそれを共有し、全データの二重取得を防ぐ。
@@ -1451,6 +1519,7 @@ async function refreshHomeData(){
 function goHome(){
   S.view = "home"; S.screen = null; S.review = null; S.reviewPick = null; S.reviewSet = null; S.reg = null;
   S.hubSet = null; S.hubData = null; S.bigDrill = null; S.goku = null; S.greg = null; S.photoReg = null; S.preview = null;
+  S.print = null; S.printReturn = null;
   S.matomeKanji = false;
   render();
   refreshHomeData().then(()=>{ if (S.view === "home") render(); }).catch((e)=>showError(e.message));
@@ -1738,7 +1807,7 @@ function bindMatome(){
   });
 }
 /* ================= バージョン管理（キャッシュ対策） ================= */
-const APP_VERSION = "2026.12.04.29";
+const APP_VERSION = "2026.12.04.30";
 function checkForUpdate(){
   try {
     if (sessionStorage.getItem("kanjiUpdateChecked") === APP_VERSION) return;
@@ -1999,12 +2068,13 @@ function homeHtml(){
   /* 一覧は固定並び：漢字の次のセット → 語句の次のセット → まとめ回。
      「次の小テスト」（フラグ／手動指定）に当たる行だけ、太い枠＋カービィ＋「次の小テスト」の
      装飾を付ける（まとめ指定のときはまとめ回の行が装飾される）。装飾された行のタップ動作は
-     従来の次の小テストカードと同じで、そのまま中身に入る。 */
+     従来の次の小テストカードと同じで、そのまま中身に入る。
+     3行とも .home-row で外寸（高さ）を統一する（装飾の有無で大きさを変えない）。 */
   const setCard = (action, set, topLine, decorated)=>{
     const inner = `<p class="text-xs font-bold text-[var(--dim)]">${topLine}</p>
       <h3 class="font-display mt-0.5 text-2xl font-bold text-[var(--text)]">${esc(set.title)}</h3>`;
-    if (!decorated) return `<button type="button" data-action="${action}" data-id="${set.id}" aria-label="${esc(set.title)}をはじめる" class="stitch rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] card-pop px-4 py-4 text-left">${inner}</button>`;
-    return `<button type="button" data-action="${action}" data-id="${set.id}" aria-label="${esc(set.title)}をはじめる" class="stitch stitch-pink block w-full rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] card-pop px-5 py-4 text-left">
+    if (!decorated) return `<button type="button" data-action="${action}" data-id="${set.id}" aria-label="${esc(set.title)}をはじめる" class="stitch home-row w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] card-pop px-4 py-4 text-left">${inner}</button>`;
+    return `<button type="button" data-action="${action}" data-id="${set.id}" aria-label="${esc(set.title)}をはじめる" class="stitch stitch-pink home-row block w-full rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] card-pop px-5 py-4 text-left">
       ${starDoodle("-top-3 -left-2 h-9 w-9")}
       ${starDoodle("-right-2 -bottom-3 h-7 w-7", "var(--accent-blue)", "0.7s")}
       <span class="flex items-start justify-between gap-3">
@@ -2020,7 +2090,7 @@ function homeHtml(){
   const gokuCard = listGoku ? setCard("select-goku", listGoku, `${listGoku.textbook ? esc(listGoku.textbook) + " ・ " : ""}${esc(listGoku.category)}${listGoku.pages ? " " + esc(listGoku.pages) : ""}`, !!next && next.type === "goku") : "";
   const matomeDecorated = !!next && next.type === "matome";
   const matomeCard = matomeDecorated
-    ? `<button type="button" data-action="open-matome" aria-label="まとめ回をひらく" class="stitch stitch-pink block w-full rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] card-pop px-5 py-4 text-left">
+    ? `<button type="button" data-action="open-matome" aria-label="まとめ回をひらく" class="stitch stitch-pink home-row block w-full rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] card-pop px-5 py-4 text-left">
       ${starDoodle("-top-3 -left-2 h-9 w-9")}
       ${starDoodle("-right-2 -bottom-3 h-7 w-7", "var(--accent-blue)", "0.7s")}
       <span class="flex items-start justify-between gap-3">
@@ -2031,7 +2101,7 @@ function homeHtml(){
         ${randomKirbyHtml(S.homeKirby)}
       </span>
     </button>`
-    : `<button type="button" data-action="open-matome" aria-label="まとめ回をひらく" class="stitch w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] card-pop px-4 py-4 text-left"><span class="font-round text-xl font-bold text-[var(--text)]">まとめ回</span></button>`;
+    : `<button type="button" data-action="open-matome" aria-label="まとめ回をひらく" class="stitch home-row w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] card-pop px-4 py-4 text-left"><span class="font-round text-xl font-bold text-[var(--text)]">まとめ回</span></button>`;
   html += `<div class="flex flex-col gap-3">${kanjiCard}${gokuCard}${matomeCard}</div></section>`;
 
   /* まちがいの復習の入口は保護者コーナーの中だけ（ホーム＝子ども画面には出さない）。 */
@@ -2570,6 +2640,7 @@ function hubHtml(){
         </span>
       </button>`).join("")}
     </div>
+    <button type="button" data-action="hub-print" aria-label="${esc(set.title)}を印刷する" class="font-round w-full rounded-full border-2 border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-5 py-3 text-base font-bold text-[var(--text)]">印刷する</button>
     ${set.id > 0 ? (S.testedKanjiIds.has(set.id)
       ? `<p class="text-center"><span class="inline-block rounded-full bg-[var(--accent-green)] px-4 py-1.5 text-sm font-bold text-white">テスト済み</span></p>`
       : `<button type="button" data-action="mark-tested-kanji" aria-label="このセットをテスト済にする" class="font-round w-full rounded-full border-2 border-[var(--accent-green)] bg-[var(--surface)] btn-pop-soft px-5 py-3 text-base font-bold text-[var(--accent-green)]">テスト済にする</button>`) : ""}
@@ -2957,6 +3028,15 @@ function copyHtml(){
 function bindHub(){
   const on = (action, fn)=>document.querySelectorAll(`[data-action="${action}"]`).forEach((b)=>b.addEventListener("click", ()=>fn(b)));
   on("hub-back", ()=>goHome());
+  on("hub-print", ()=>{
+    if (!S.hubSet || !S.hubData) return;
+    const pd = buildKanjiPrint();
+    if (pd.sections.length === 0){ showError("印刷できる問題がありません"); return; }
+    S.print = pd;
+    S.printReturn = "hub";
+    S.view = "print";
+    render();
+  });
   on("hub-big", (b)=>{
     const k = S.hubData?.kanji[Number(b.dataset.index)];
     if (k){ S.bigDrill = { answer: k.char, meaning: k.meaning }; render(); }
@@ -3210,6 +3290,7 @@ function gokuHubHtml(){
         </span>
       </button>`).join("")}
     </div>
+    <button type="button" data-action="goku-print" aria-label="${esc(set.title)}を印刷する" class="font-round w-full rounded-full border-2 border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-5 py-3 text-base font-bold text-[var(--text)]">印刷する</button>
     ${set.id > 0 ? (S.testedGokuIds.has(set.id)
       ? `<p class="text-center"><span class="inline-block rounded-full bg-[var(--accent-green)] px-4 py-1.5 text-sm font-bold text-white">テスト済み</span></p>`
       : `<button type="button" data-action="mark-tested-goku" aria-label="このセットをテスト済にする" class="font-round w-full rounded-full border-2 border-[var(--accent-green)] bg-[var(--surface)] btn-pop-soft px-5 py-3 text-base font-bold text-[var(--accent-green)]">テスト済にする</button>`) : ""}
@@ -3932,6 +4013,14 @@ function bindGokuHub(){
   if (!g) return;
   const on = (action, fn)=>document.querySelectorAll(`[data-action="${action}"]`).forEach((b)=>b.addEventListener("click", ()=>fn(b)));
   on("goku-back", ()=>goHome());
+  on("goku-print", ()=>{
+    if (!g.set) return;
+    if (!g.items || g.items.length === 0){ showError("印刷できる問題がありません"); return; }
+    S.print = buildGokuPrint();
+    S.printReturn = "goku";
+    S.view = "print";
+    render();
+  });
   on("mark-tested-goku", async ()=>{
     if (!g.set || g.set.id <= 0) return;
     try { await markSetTested("goku", g.set.id); }
@@ -4884,6 +4973,135 @@ function bindRegister(){
   });
 }
 
+</script>
+<script>
+"use strict";
+/* ================= 印刷（テキスト「練習問題」と同じ体裁） =================
+   縦書き・右から左。右端に角丸の「練習問題」縦バナー、その左に指示文。
+   問題は2ブロック構成で、各ブロックの直下に解答枠の列。
+   各問題は □（番号の上）＋半角の番号 (1) を横書きのまま-90度回転＋文（対象部分に傍線）。
+   漢字と語句は別々の用紙。解答は最終ページに番号順の一覧。 */
+/* 番号は写真どおり半角の (1) 形式。問題番号は横書きのまま90度回転させて縦の列に入れる
+   （.pp-num の transform）。解答枠の番号と解答一覧の番号は横書きのまま。 */
+function printParenNum(n){ return `(${n})`; }
+/* 句読点は縦書き位置（字の右上）に置く。フォントの縦書き用字形が効かない環境でも
+   位置が合うよう、相対配置で上へずらす。 */
+function printPunctHtml(html){ return html.replace(/([、。])/g, `<span class="pp-punct">$1</span>`); }
+/* 語句の穴埋め：gokuBlankInfo と同じ規則（三字熟語は先頭か末尾の1字だけ見せる）。
+   印刷ではプレビューと印刷結果が変わらないよう、ランダムではなく問題順で決める。 */
+function printBlankInfo(item, partial, seed){
+  const chars = Array.from(item.word);
+  let blanks;
+  if (partial && chars.length >= 2){
+    blanks = seed % 2 === 0
+      ? chars[0] + "□".repeat(chars.length - 1)
+      : "□".repeat(chars.length - 1) + chars[chars.length - 1];
+  } else {
+    blanks = "□".repeat(Math.max(1, chars.length));
+  }
+  const idx = item.example ? item.example.indexOf(item.word) : -1;
+  if (idx < 0) return { sentence: null, target: blanks };
+  return { sentence: item.example.slice(0, idx) + blanks + item.example.slice(idx + item.word.length), target: blanks };
+}
+function buildKanjiPrint(){
+  const set = S.hubSet;
+  const data = S.hubData;
+  const sections = [];
+  const writings = buildWritingDrills(data);
+  if (writings.length > 0){
+    sections.push({
+      key: "writing", title: "書き取り",
+      instruction: "★ 次の―線部を漢字に直しなさい。必要ならば、送りがなもひらがなで正しく送りなさい。",
+      questions: writings.map((d)=>({ sentence: d.sentence, target: d.target, answer: d.answer })),
+    });
+  }
+  const readings = data.practice.filter((p)=>p.kind === "reading");
+  if (readings.length > 0){
+    sections.push({
+      key: "reading", title: "読み",
+      instruction: "★ 次の―線部の読みをひらがなで書きなさい。",
+      questions: readings.map((p)=>({ sentence: p.sentence, target: p.target, answer: p.answer })),
+    });
+  }
+  return { type: "kanji", blockSize: 11, title: `${set.textbook} ${set.title}`, sections };
+}
+function buildGokuPrint(){
+  const g = S.goku;
+  const set = g.set;
+  const partial = !!set && set.category === "三字熟語";
+  const questions = g.items.map((item, i)=>{
+    const b = printBlankInfo(item, partial, i);
+    return { sentence: b.sentence ?? item.example ?? b.target, target: null, answer: item.word };
+  });
+  return {
+    type: "goku", blockSize: 8,
+    title: `${set.textbook ? set.textbook + " ・ " : ""}${set.category} ${set.title}`,
+    sections: [{ key: "fill", title: "穴埋め", instruction: "★ 次の文の□にあてはまる語句を書きなさい。", questions }],
+  };
+}
+/* セクションごとに番号を付け、ブロック（漢字11問・語句8問）→ページ（2ブロック）へ割る。
+   セクションが変わるときは必ず新しいページから始める。 */
+function paginatePrint(pd){
+  const pages = [];
+  for (const sec of pd.sections){
+    const numbered = sec.questions.map((q, i)=>({ ...q, no: i + 1 }));
+    const blocks = [];
+    for (let s = 0; s < numbered.length; s += pd.blockSize){
+      blocks.push({ section: sec, sectionStart: s === 0, questions: numbered.slice(s, s + pd.blockSize) });
+    }
+    for (let i = 0; i < blocks.length; i += 2) pages.push(blocks.slice(i, i + 2));
+  }
+  return pages;
+}
+function printBlockHtml(block){
+  const cols = block.questions.map((q)=>{
+    const parts = q.target ? splitSentence(q.sentence, q.target) : null;
+    const sent = parts
+      ? `${esc(parts.before)}<span class="pp-tgt">${esc(parts.target)}</span>${esc(parts.after)}`
+      : esc(q.sentence);
+    return `<div class="pp-q"><span class="pp-check"></span><span class="pp-numwrap"><span class="pp-num">${printParenNum(q.no)}</span></span><span class="pp-sent">${printPunctHtml(sent)}</span></div>`;
+  }).join("");
+  const head = block.sectionStart
+    ? `<div class="pp-banner"><span class="pp-blines"></span><span class="pp-btext">練習問題</span><span class="pp-blines"></span></div><div class="pp-inst">${printPunctHtml(esc(block.section.instruction))}</div>`
+    : "";
+  const boxes = block.questions.map((q)=>`<div class="pp-ans"><span class="pp-ans-num">${printParenNum(q.no)}</span></div>`).join("");
+  return `<div class="pp-block${block.sectionStart ? " has-head" : ""}"><div class="pp-qrow">${head}${cols}</div><div class="pp-arow">${boxes}</div></div>`;
+}
+function printAnswersHtml(pd, pageNo){
+  const secs = pd.sections.map((sec)=>{
+    const items = sec.questions.map((q, i)=>`<span class="pp-ans-item">${printParenNum(i + 1)} ${esc(q.answer)}</span>`).join("");
+    return `<h3 class="pp-ans-sec">${esc(sec.title)}</h3><div class="pp-ans-list">${items}</div>`;
+  }).join("");
+  return `<section class="print-page"><h2 class="pp-ans-head">解答</h2><p class="pp-ans-set">${esc(pd.title)}</p>${secs}<span class="pp-pageno">${pageNo}</span></section>`;
+}
+function printHtml(){
+  const pd = S.print;
+  if (!pd) return `<p class="py-10 text-center font-bold text-[var(--dim)]">印刷データがありません</p>`;
+  const pages = paginatePrint(pd);
+  let html = `<div class="flex flex-col gap-4">
+    <div class="print-head flex items-center justify-between gap-3">
+      <button type="button" data-action="print-back" aria-label="もどる" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-1.5 text-sm font-bold text-[var(--text)]">← もどる</button>
+      <span class="font-round text-base font-bold text-[var(--text)]">${esc(pd.title)}</span>
+      <button type="button" data-action="print-do" aria-label="印刷する" class="font-round rounded-full bg-[var(--accent)] btn-pop px-6 py-2 text-base font-bold text-white">印刷する</button>
+    </div>
+    <div class="print-pages" style="--pp-colw:${pd.type === "goku" ? 20 : 14.6}">`;
+  pages.forEach((page, pi)=>{
+    html += `<section class="print-page">${page.map(printBlockHtml).join("")}<span class="pp-pageno">${pi + 1}</span></section>`;
+  });
+  html += printAnswersHtml(pd, pages.length + 1);
+  html += `</div></div>`;
+  return html;
+}
+function bindPrint(){
+  const on = (action, fn)=>document.querySelectorAll(`[data-action="${action}"]`).forEach((b)=>b.addEventListener("click", ()=>fn(b)));
+  on("print-back", ()=>{
+    const ret = S.printReturn;
+    S.print = null; S.printReturn = null;
+    S.view = ret === "goku" ? "goku" : "hub";
+    render();
+  });
+  on("print-do", ()=>{ window.print(); });
+}
 </script>
 </body>
 </html>
