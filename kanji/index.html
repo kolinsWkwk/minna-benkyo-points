@@ -1565,7 +1565,7 @@ function bindMatome(){
   on("matome-goku", ()=>openMatomeGoku());
 }
 /* ================= バージョン管理（キャッシュ対策） ================= */
-const APP_VERSION = "2026.12.04.16";
+const APP_VERSION = "2026.12.04.17";
 function checkForUpdate(){
   try {
     if (sessionStorage.getItem("kanjiUpdateChecked") === APP_VERSION) return;
@@ -1677,19 +1677,24 @@ function homeHtml(){
   if (textbooks.length > 1){
     html += `<div class="mb-3 flex flex-wrap gap-2" role="group" aria-label="テキストで絞り込み">${["すべて", ...textbooks].map((t)=>`<button type="button" data-action="filter" data-value="${esc(t)}" aria-pressed="${S.textbookFilter === t}" class="font-round rounded-full px-4 py-1.5 text-sm font-bold ${S.textbookFilter === t ? "bg-[var(--accent-blue)] text-white" : "border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"}">${esc(t)}</button>`).join("")}</div>`;
   }
-  html += `<div class="flex flex-col gap-3">${visibleKanji.map((s)=>{
-    return `<button type="button" data-action="select-set" data-id="${s.id}" aria-label="${esc(s.title)}をはじめる" class="stitch rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] card-pop px-4 py-4 text-left">
+  /* セット一覧のカードは漢字→語句の順が基本。ただし「次の小テスト」に指定されている
+     セットは、種別を問わず一覧の一番上に表示する（まとめテストが次の場合は並びを変えない）。 */
+  const kanjiCards = visibleKanji.map((s)=>({ key: `kanji:${s.id}`, html: `<button type="button" data-action="select-set" data-id="${s.id}" aria-label="${esc(s.title)}をはじめる" class="stitch rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] card-pop px-4 py-4 text-left">
       <p class="text-xs font-bold text-[var(--dim)]">${esc(s.textbook)}${S.testedKanjiIds.has(s.id) ? `<span class="ml-2 rounded-full bg-[var(--accent-green)] px-2 py-0.5 text-[10px] font-bold text-white">テスト済み</span>` : ""}</p>
       <h3 class="font-display mt-0.5 text-2xl font-bold text-[var(--text)]">${esc(s.title)}</h3>
-    </button>`;
-  }).join("")}
-  ${filtered.length === 0 && sets.length > 0 ? `<p class="text-sm text-[var(--dim)]">このテキストのセットはありません。</p>` : ""}
-  ${S.textbookFilter === "すべて" ? visibleGoku.map((s)=>{
-    return `<button type="button" data-action="select-goku" data-id="${s.id}" aria-label="${esc(s.title)}をはじめる" class="stitch rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] card-pop px-4 py-4 text-left">
+    </button>` }));
+  const gokuCards = S.textbookFilter === "すべて" ? visibleGoku.map((s)=>({ key: `goku:${s.id}`, html: `<button type="button" data-action="select-goku" data-id="${s.id}" aria-label="${esc(s.title)}をはじめる" class="stitch rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] card-pop px-4 py-4 text-left">
       <p class="text-xs font-bold text-[var(--dim)]">${s.textbook ? esc(s.textbook) + " ・ " : ""}${esc(s.category)}${s.pages ? " " + esc(s.pages) : ""}${S.testedGokuIds.has(s.id) ? `<span class="ml-2 rounded-full bg-[var(--accent-green)] px-2 py-0.5 text-[10px] font-bold text-white">テスト済み</span>` : ""}</p>
       <h3 class="font-display mt-0.5 text-2xl font-bold text-[var(--text)]">${esc(s.title)}</h3>
-    </button>`;
-  }).join("") : ""}
+    </button>` })) : [];
+  let setCards = [...kanjiCards, ...gokuCards];
+  if (next && next.type !== "matome" && next.set){
+    const key = `${next.type}:${next.set.id}`;
+    const i = setCards.findIndex((c)=>c.key === key);
+    if (i > 0) setCards = [setCards[i], ...setCards.slice(0, i), ...setCards.slice(i + 1)];
+  }
+  html += `<div class="flex flex-col gap-3">${setCards.map((c)=>c.html).join("")}
+  ${filtered.length === 0 && sets.length > 0 ? `<p class="text-sm text-[var(--dim)]">このテキストのセットはありません。</p>` : ""}
   ${testedKanjiCount > 0 ? `<button type="button" data-action="toggle-tested-kanji" aria-pressed="${S.showTestedKanji}" aria-label="${S.showTestedKanji ? "テスト済みの漢字セットをかくす" : "テスト済みの漢字セットを表示する"}" class="font-round self-start rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-1.5 text-sm font-bold text-[var(--dim)]">${S.showTestedKanji ? "テスト済みの漢字をかくす" : `テスト済みの漢字を表示する（${testedKanjiCount}件）`}</button>` : ""}
   ${S.textbookFilter === "すべて" && testedGokuCount > 0 ? `<button type="button" data-action="toggle-tested-goku" aria-pressed="${S.showTestedGoku}" aria-label="${S.showTestedGoku ? "テスト済みの語句セットをかくす" : "テスト済みの語句セットを表示する"}" class="font-round self-start rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-1.5 text-sm font-bold text-[var(--dim)]">${S.showTestedGoku ? "テスト済みの語句をかくす" : `テスト済みの語句を表示する（${testedGokuCount}件）`}</button>` : ""}
   </div></section>
