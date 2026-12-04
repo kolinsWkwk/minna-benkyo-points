@@ -829,6 +829,7 @@ function groupPhotoBatches(jobs){
     b.status = sts.includes("needs_check") ? "needs_check"
       : sts.includes("error") ? "error"
       : sts.includes("pending") ? "pending"
+      : sts.includes("processing") ? "processing"
       : sts.includes("ready") ? "ready"
       : sts.includes("published") ? "published" : "done";
     const withNote = b.jobs.find((j)=>j.note);
@@ -840,7 +841,7 @@ function groupPhotoBatches(jobs){
   return batches;
 }
 function photoStatusLabel(status){
-  return { pending: "処理待ち", ready: "登録済み・公開待ち", needs_check: "要確認あり", published: "公開済み", done: "取り込み済み", error: "読み取り失敗" }[status] || status;
+  return { pending: "処理待ち", processing: "処理中", ready: "登録済み・公開待ち", needs_check: "要確認あり", published: "公開済み", done: "取り込み済み", error: "読み取り失敗" }[status] || status;
 }
 async function loadGokuCopyProgress(setId){
   const itemRows = await sel("kanji_goku_items", `select=id&${eq("set_id", setId)}`);
@@ -1438,7 +1439,7 @@ function bindMatome(){
   on("matome-goku", ()=>openMatomeGoku());
 }
 /* ================= バージョン管理（キャッシュ対策） ================= */
-const APP_VERSION = "2026.12.04.11";
+const APP_VERSION = "2026.12.04.12";
 function checkForUpdate(){
   try {
     if (sessionStorage.getItem("kanjiUpdateChecked") === APP_VERSION) return;
