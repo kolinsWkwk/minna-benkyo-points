@@ -1591,7 +1591,7 @@ function renderStudy(){
   const pickedPoolIds = new Set(S.tasks.filter(t=>t.date===today).map(t=>t.task_pool_id).filter(Boolean));
   const pickable = sortTasks(S.pool.filter(p=>!pickedPoolIds.has(p.id)));
   const classroomUrl = child && child.id==="69831007-3666-4ce4-a933-31fcaab03082" ? "https://classroom.google.com/c/ODU4NzY3NTA0NDUx" : "https://classroom.google.com/";
-  let html = `<a href="https://kolinswkwk.github.io/minna-benkyo-points/kanji/?v=20261204.24" class="btn btn-deep" style="width:100%;min-height:52px;font-size:1.05rem;text-decoration:none;margin-top:1.25rem" aria-label="漢字・熟語テスト対策アプリを開く">漢字・熟語テスト対策</a>
+  let html = `<a href="https://kolinswkwk.github.io/minna-benkyo-points/kanji/?v=20261204.25" class="btn btn-deep" style="width:100%;min-height:52px;font-size:1.05rem;text-decoration:none;margin-top:1.25rem" aria-label="漢字・熟語テスト対策アプリを開く">漢字・熟語テスト対策</a>
   <a href="${classroomUrl}" target="_blank" rel="noopener" class="btn btn-deep" style="width:100%;min-height:52px;font-size:1.05rem;text-decoration:none;margin-top:.6rem" aria-label="Google Classroomを開く">クラスルーム</a>
   <section style="margin-top:1.25rem" aria-label="今日やることリスト">
     ${sectionTitle("今日やること")}
