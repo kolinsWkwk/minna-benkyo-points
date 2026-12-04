@@ -255,8 +255,8 @@ input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
 .home-row { box-sizing: border-box; height: 8.5rem; display: flex; flex-direction: column; justify-content: center; }
 
 /* ===== 印刷シート（テキスト「練習問題」と同じ体裁） =====
-   縦書き・右から左。右端に角丸の「練習問題」縦バナー、その左に指示文、
-   問題ブロック（□は番号の上、番号は全角、対象部分に傍線）の直下に解答枠の列。
+   縦書き・右から左。右端に角丸の縦バナー（中にはセット名を縦書き）。
+   問題ブロック（番号＋文、対象部分に傍線）の直下に解答枠の列。□と指示文は入れない。
    ページ下部にページ番号。--ppu は画面プレビュー用の縮小単位（印刷時は 1mm）。 */
 .print-pages { display: flex; flex-direction: column; align-items: center; gap: 1.25rem; }
 .print-page {
@@ -273,11 +273,12 @@ input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
 .pp-qrow { display: flex; flex-direction: row-reverse; height: calc(var(--ppu) * 90); }
 .pp-banner { flex: none; width: calc(var(--ppu) * 13.5); margin-left: calc(var(--ppu) * 2.5); background: #e4e4e4; border: calc(var(--ppu) * 0.35) solid #8a8a8a; border-radius: calc(var(--ppu) * 6); display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: calc(var(--ppu) * 5) 0; }
 .pp-blines { width: calc(var(--ppu) * 7); height: calc(var(--ppu) * 1.5); border-top: calc(var(--ppu) * 0.4) solid #8a8a8a; border-bottom: calc(var(--ppu) * 0.4) solid #8a8a8a; }
-.pp-btext { writing-mode: vertical-rl; text-orientation: upright; font-size: calc(var(--ppu) * 6.8); font-weight: 800; letter-spacing: 0.28em; }
-.pp-inst { flex: none; width: calc(var(--ppu) * 8.6); margin-left: calc(var(--ppu) * 2); writing-mode: vertical-rl; text-orientation: upright; font-size: calc(var(--ppu) * 2.9); line-height: 1.45; }
-.pp-q { flex: none; width: calc(var(--ppu) * var(--pp-colw, 14.6)); writing-mode: vertical-rl; text-orientation: upright; font-size: calc(var(--ppu) * 4.1); line-height: 1.5; padding: 0 calc(var(--ppu) * 0.6); overflow: hidden; display: flex; flex-direction: row; align-items: center; }
+/* バナーの中には「練習問題」ではなくセット名を縦書きで入れる（何のセットの問題かを示す） */
+.pp-btext { writing-mode: vertical-rl; text-orientation: upright; font-size: calc(var(--ppu) * 4.6); font-weight: 800; letter-spacing: 0.15em; }
+
+.pp-q { flex: none; width: calc(var(--ppu) * var(--pp-colw, 14.4)); writing-mode: vertical-rl; text-orientation: upright; font-size: calc(var(--ppu) * 4.1); line-height: 1.5; padding: 0 calc(var(--ppu) * 0.6); overflow: hidden; display: flex; flex-direction: row; align-items: center; }
 /* ↑縦書き（vertical-rl）では flex-direction: row の主軸が縦（インライン方向）になる */
-.pp-check { flex: none; width: calc(var(--ppu) * 2.7); height: calc(var(--ppu) * 2.7); border: calc(var(--ppu) * 0.3) solid #333; margin-bottom: calc(var(--ppu) * 1.4); }
+
 /* 問題番号：横書きの (1) をそのまま-90度回転させて縦の列に入れる（写真の体裁）。
    縦書きフロー内の回転は配置が崩れるため、番号専用の枠（.pp-numwrap）の中で
    絶対配置＋中央基準で回転させ、列の軸に確実に中央寄せする。 */
@@ -286,13 +287,17 @@ input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
 .pp-sent { display: block; flex: 1 1 auto; min-height: 0; }
 /* 句読点を縦書き位置（字の右上）へ */
 .pp-punct { position: relative; top: calc(var(--ppu) * -1.8); }
+/* 長音「ー」は文字そのものを90度回転させて縦棒にする。
+   縦書きを継承すると回転が効かないため、span内だけ横書きに戻してから回転させる。 */
+.pp-cho { display: inline-block; transform: rotate(90deg); line-height: 1; writing-mode: horizontal-tb; }
 .pp-tgt { text-decoration: underline; text-decoration-thickness: calc(var(--ppu) * 0.28); text-underline-offset: calc(var(--ppu) * 0.8); }
-.pp-arow { display: flex; flex-direction: row-reverse; margin-top: calc(var(--ppu) * 2.5); }
-/* バナー＋指示文のあるブロックでは、解答枠の列をバナー・指示文の下には置かず、
-   問題の列が並ぶ範囲の幅にそろえる（テキストの体裁どおり）。 */
-.pp-block.has-head .pp-arow { margin-right: calc(var(--ppu) * 26.5); }
+.pp-arow { display: flex; flex-direction: row-reverse; margin-top: calc(var(--ppu) * 2.5); margin-right: calc(var(--ppu) * 16); }
+/* 解答枠の列は全ブロック共通で右にバナー分（16）の余白を取り、バナーの下には置かない。
+   あわせて問題列の右端ともそろえ、上下ブロックで横位置がずれないようにする。 */
+/* バナーのないブロックにもバナー分の空きを入れ、上下ブロックで列位置をそろえる */
+.pp-headgap { flex: none; width: calc(var(--ppu) * 16); }
 /* 解答枠の高さは問題列の長さの半分弱（写真の実測比率：約0.43） */
-.pp-ans { flex: none; width: calc(var(--ppu) * var(--pp-colw, 14.6)); height: calc(var(--ppu) * 39); border: calc(var(--ppu) * 0.3) solid #333; text-align: center; padding-top: calc(var(--ppu) * 0.8); }
+.pp-ans { flex: none; width: calc(var(--ppu) * var(--pp-colw, 14.4)); height: calc(var(--ppu) * 39); border: calc(var(--ppu) * 0.3) solid #333; text-align: center; padding-top: calc(var(--ppu) * 0.8); display: flex; justify-content: center; }
 .pp-ans + .pp-ans { border-right: none; }
 .pp-ans-num { font-size: calc(var(--ppu) * 3); }
 .pp-pageno { position: absolute; right: calc(var(--ppu) * 11); bottom: calc(var(--ppu) * 3.5); font-size: calc(var(--ppu) * 3.4); }
@@ -1807,7 +1812,7 @@ function bindMatome(){
   });
 }
 /* ================= バージョン管理（キャッシュ対策） ================= */
-const APP_VERSION = "2026.12.04.30";
+const APP_VERSION = "2026.12.04.31";
 function checkForUpdate(){
   try {
     if (sessionStorage.getItem("kanjiUpdateChecked") === APP_VERSION) return;
@@ -4977,16 +4982,18 @@ function bindRegister(){
 <script>
 "use strict";
 /* ================= 印刷（テキスト「練習問題」と同じ体裁） =================
-   縦書き・右から左。右端に角丸の「練習問題」縦バナー、その左に指示文。
+   縦書き・右から左。右端に角丸の縦バナー（中にはセット名を縦書き）。
    問題は2ブロック構成で、各ブロックの直下に解答枠の列。
-   各問題は □（番号の上）＋半角の番号 (1) を横書きのまま-90度回転＋文（対象部分に傍線）。
+   各問題は 半角の番号 (1) を横書きのまま-90度回転＋文（対象部分に傍線）。□と指示文は入れない。
    漢字と語句は別々の用紙。解答は最終ページに番号順の一覧。 */
 /* 番号は写真どおり半角の (1) 形式。問題番号は横書きのまま90度回転させて縦の列に入れる
    （.pp-num の transform）。解答枠の番号と解答一覧の番号は横書きのまま。 */
 function printParenNum(n){ return `(${n})`; }
 /* 句読点は縦書き位置（字の右上）に置く。フォントの縦書き用字形が効かない環境でも
    位置が合うよう、相対配置で上へずらす。 */
-function printPunctHtml(html){ return html.replace(/([、。])/g, `<span class="pp-punct">$1</span>`); }
+function printPunctHtml(html){ return printChoHtml(html).replace(/([、。])/g, `<span class="pp-punct">$1</span>`); }
+/* 長音「ー」は縦書きでは横棒のままではいけないので、90度回転させて縦棒にする。 */
+function printChoHtml(html){ return html.replace(/ー/g, `<span class="pp-cho">ー</span>`); }
 /* 語句の穴埋め：gokuBlankInfo と同じ規則（三字熟語は先頭か末尾の1字だけ見せる）。
    印刷ではプレビューと印刷結果が変わらないよう、ランダムではなく問題順で決める。 */
 function printBlankInfo(item, partial, seed){
@@ -5007,10 +5014,11 @@ function buildKanjiPrint(){
   const set = S.hubSet;
   const data = S.hubData;
   const sections = [];
+  const bannerLabel = `${set.textbook}${set.title}`;
   const writings = buildWritingDrills(data);
   if (writings.length > 0){
     sections.push({
-      key: "writing", title: "書き取り",
+      key: "writing", title: "書き取り", bannerLabel,
       instruction: "★ 次の―線部を漢字に直しなさい。必要ならば、送りがなもひらがなで正しく送りなさい。",
       questions: writings.map((d)=>({ sentence: d.sentence, target: d.target, answer: d.answer })),
     });
@@ -5018,12 +5026,12 @@ function buildKanjiPrint(){
   const readings = data.practice.filter((p)=>p.kind === "reading");
   if (readings.length > 0){
     sections.push({
-      key: "reading", title: "読み",
+      key: "reading", title: "読み", bannerLabel,
       instruction: "★ 次の―線部の読みをひらがなで書きなさい。",
       questions: readings.map((p)=>({ sentence: p.sentence, target: p.target, answer: p.answer })),
     });
   }
-  return { type: "kanji", blockSize: 11, title: `${set.textbook} ${set.title}`, sections };
+  return { type: "kanji", maxBlock: 12, title: `${set.textbook} ${set.title}`, sections };
 }
 function buildGokuPrint(){
   const g = S.goku;
@@ -5034,20 +5042,28 @@ function buildGokuPrint(){
     return { sentence: b.sentence ?? item.example ?? b.target, target: null, answer: item.word };
   });
   return {
-    type: "goku", blockSize: 8,
+    type: "goku", maxBlock: 8,
     title: `${set.textbook ? set.textbook + " ・ " : ""}${set.category} ${set.title}`,
-    sections: [{ key: "fill", title: "穴埋め", instruction: "★ 次の文の□にあてはまる語句を書きなさい。", questions }],
+    sections: [{ key: "fill", title: "穴埋め", bannerLabel: `${set.textbook || ""}${set.category}「${set.title}」`, instruction: "★ 次の文の□にあてはまる語句を書きなさい。", questions }],
   };
 }
-/* セクションごとに番号を付け、ブロック（漢字11問・語句8問）→ページ（2ブロック）へ割る。
-   セクションが変わるときは必ず新しいページから始める。 */
+/* セクションごとに番号を付け、ブロック→ページ（2ブロック）へ割る。
+   ブロック分けは均等割り（例: 24問なら12問+12問。写真の11+13のような分け方にしない）。
+   1ブロックの上限は漢字12問・語句8問。セクションが変わるときは必ず新しいページから始める。 */
 function paginatePrint(pd){
   const pages = [];
   for (const sec of pd.sections){
     const numbered = sec.questions.map((q, i)=>({ ...q, no: i + 1 }));
+    const n = numbered.length;
+    const blockCount = Math.max(1, Math.ceil(n / pd.maxBlock));
+    const base = Math.floor(n / blockCount);
+    const extra = n % blockCount;
     const blocks = [];
-    for (let s = 0; s < numbered.length; s += pd.blockSize){
-      blocks.push({ section: sec, sectionStart: s === 0, questions: numbered.slice(s, s + pd.blockSize) });
+    let idx = 0;
+    for (let b = 0; b < blockCount; b++){
+      const size = base + (b < extra ? 1 : 0);
+      blocks.push({ section: sec, sectionStart: b === 0, questions: numbered.slice(idx, idx + size) });
+      idx += size;
     }
     for (let i = 0; i < blocks.length; i += 2) pages.push(blocks.slice(i, i + 2));
   }
@@ -5059,11 +5075,11 @@ function printBlockHtml(block){
     const sent = parts
       ? `${esc(parts.before)}<span class="pp-tgt">${esc(parts.target)}</span>${esc(parts.after)}`
       : esc(q.sentence);
-    return `<div class="pp-q"><span class="pp-check"></span><span class="pp-numwrap"><span class="pp-num">${printParenNum(q.no)}</span></span><span class="pp-sent">${printPunctHtml(sent)}</span></div>`;
+    return `<div class="pp-q"><span class="pp-numwrap"><span class="pp-num">${printParenNum(q.no)}</span></span><span class="pp-sent">${printPunctHtml(sent)}</span></div>`;
   }).join("");
   const head = block.sectionStart
-    ? `<div class="pp-banner"><span class="pp-blines"></span><span class="pp-btext">練習問題</span><span class="pp-blines"></span></div><div class="pp-inst">${printPunctHtml(esc(block.section.instruction))}</div>`
-    : "";
+    ? `<div class="pp-banner"><span class="pp-blines"></span><span class="pp-btext">${printChoHtml(esc(block.section.bannerLabel || ""))}</span><span class="pp-blines"></span></div>`
+    : `<div class="pp-headgap"></div>`;
   const boxes = block.questions.map((q)=>`<div class="pp-ans"><span class="pp-ans-num">${printParenNum(q.no)}</span></div>`).join("");
   return `<div class="pp-block${block.sectionStart ? " has-head" : ""}"><div class="pp-qrow">${head}${cols}</div><div class="pp-arow">${boxes}</div></div>`;
 }
@@ -5084,7 +5100,7 @@ function printHtml(){
       <span class="font-round text-base font-bold text-[var(--text)]">${esc(pd.title)}</span>
       <button type="button" data-action="print-do" aria-label="印刷する" class="font-round rounded-full bg-[var(--accent)] btn-pop px-6 py-2 text-base font-bold text-white">印刷する</button>
     </div>
-    <div class="print-pages" style="--pp-colw:${pd.type === "goku" ? 20 : 14.6}">`;
+    <div class="print-pages" style="--pp-colw:${pd.type === "goku" ? 20 : 14.4}">`;
   pages.forEach((page, pi)=>{
     html += `<section class="print-page">${page.map(printBlockHtml).join("")}<span class="pp-pageno">${pi + 1}</span></section>`;
   });
