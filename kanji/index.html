@@ -1020,7 +1020,7 @@ async function unmarkSetTested(type, id){
   await refreshTestedState();
 }
 /* セットごとの表示設定（保護者の個別設定）。app_settings の set_visibility に保存する。
-   個別設定（show/hide）がある場合はテスト済みの既定ルールより優先し、無いセットは既定ルールに従う。 */
+   hide設定のセットは「次の小テスト」の提案にもセット一覧（タイプごとの次）にも出さない。 */
 const VIS_KEY = "set_visibility";
 async function loadSetVisibility(){
   try {
@@ -1045,17 +1045,17 @@ function visModeOf(type, id){
   const v = o ? o[String(id)] : undefined;
   return v === "show" || v === "hide" ? v : "auto";
 }
+/* 子どもの一覧に出るのはタイプごとの「次」の1件だけ。hide設定のセットは出ない。
+   管理画面の「今は表示中／非表示」表示はこの判定に合わせる。 */
 function kanjiSetVisible(s){
-  const m = visModeOf("kanji", s.id);
-  if (m === "show") return true;
-  if (m === "hide") return false;
-  return S.showTestedKanji || !S.testedKanjiIds.has(s.id);
+  if (visModeOf("kanji", s.id) === "hide") return false;
+  const n = nextKanjiForList();
+  return !!n && n.id === s.id;
 }
 function gokuSetVisible(s){
-  const m = visModeOf("goku", s.id);
-  if (m === "show") return true;
-  if (m === "hide") return false;
-  return S.showTestedGoku || !S.testedGokuIds.has(s.id);
+  if (visModeOf("goku", s.id) === "hide") return false;
+  const n = nextGokuForList();
+  return !!n && n.id === s.id;
 }
 function visButtonsHtml(type, s){
   const mode = visModeOf(type, s.id);
@@ -1437,6 +1437,15 @@ function nextInSequence(arr, tested){
   for (let i = 0; i < seq.length; i++) if (!tested.has(seq[i].id)) return seq[i];
   return null;
 }
+/* ホームのセット一覧に出す「タイプごとの次」は、上のカードの提案（漢字・語句の交互）とは
+   独立に、タイプの中でテスト済みの最新ページの次に来る未テストセットとする
+   （テスト済みが無ければページ順の先頭）。非表示（hide）設定のセットは候補から外す。 */
+function nextKanjiForList(){
+  return nextInSequence(S.sets.filter((s)=>visModeOf("kanji", s.id) !== "hide"), S.testedKanjiIds);
+}
+function nextGokuForList(){
+  return nextInSequence(S.gokuSets.filter((s)=>visModeOf("goku", s.id) !== "hide"), S.testedGokuIds);
+}
 /* 直近にテストした種別（結果記録の新しい順に判定）。記録がなければ null。 */
 function lastTestedType(){
   const hasLabel = (label, base)=> label === base || label.startsWith(base + " ");
@@ -1612,7 +1621,7 @@ function bindMatome(){
   });
 }
 /* ================= バージョン管理（キャッシュ対策） ================= */
-const APP_VERSION = "2026.12.04.23";
+const APP_VERSION = "2026.12.04.24";
 function checkForUpdate(){
   try {
     if (sessionStorage.getItem("kanjiUpdateChecked") === APP_VERSION) return;
@@ -1806,15 +1815,11 @@ function bindReviewSet(){
 }
 function homeHtml(){
   const sets = S.sets;
-  const textbooks = [...new Set(sets.map((s)=>s.textbook))];
-  const filtered = S.textbookFilter === "すべて" ? sets : sets.filter((s)=>s.textbook === S.textbookFilter);
   const allMistakes = S.mistakes;
   if (!S.homeKirby) S.homeKirby = randomKirbyKey();
   const next = currentNext();
-  const testedGokuCount = S.gokuSets.filter((s)=>S.testedGokuIds.has(s.id)).length;
-  const visibleGoku = S.gokuSets.filter((s)=>gokuSetVisible(s));
-  const testedKanjiCount = filtered.filter((s)=>S.testedKanjiIds.has(s.id)).length;
-  const visibleKanji = filtered.filter((s)=>kanjiSetVisible(s));
+  const listKanji = nextKanjiForList();
+  const listGoku = nextGokuForList();
 
   let html = `<div class="flex flex-col gap-6">`;
   if (next){
@@ -1848,30 +1853,17 @@ function homeHtml(){
     <div class="mb-2 flex items-center justify-between">
       <h2 class="font-round text-lg font-bold text-[var(--text)]">セット一覧</h2>
     </div>`;
-  if (textbooks.length > 1){
-    html += `<div class="mb-3 flex flex-wrap gap-2" role="group" aria-label="テキストで絞り込み">${["すべて", ...textbooks].map((t)=>`<button type="button" data-action="filter" data-value="${esc(t)}" aria-pressed="${S.textbookFilter === t}" class="font-round rounded-full px-4 py-1.5 text-sm font-bold ${S.textbookFilter === t ? "bg-[var(--accent-blue)] text-white" : "border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"}">${esc(t)}</button>`).join("")}</div>`;
-  }
-  /* セット一覧のカードは漢字→語句の順が基本。ただし「次の小テスト」に指定されている
-     セットは、種別を問わず一覧の一番上に表示する（まとめテストが次の場合は並びを変えない）。 */
-  const kanjiCards = visibleKanji.map((s)=>({ key: `kanji:${s.id}`, html: `<button type="button" data-action="select-set" data-id="${s.id}" aria-label="${esc(s.title)}をはじめる" class="stitch rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] card-pop px-4 py-4 text-left">
-      <p class="text-xs font-bold text-[var(--dim)]">${esc(s.textbook)}${S.testedKanjiIds.has(s.id) ? `<span class="ml-2 rounded-full bg-[var(--accent-green)] px-2 py-0.5 text-[10px] font-bold text-white">テスト済み</span>` : ""}</p>
-      <h3 class="font-display mt-0.5 text-2xl font-bold text-[var(--text)]">${esc(s.title)}</h3>
-    </button>` }));
-  const gokuCards = S.textbookFilter === "すべて" ? visibleGoku.map((s)=>({ key: `goku:${s.id}`, html: `<button type="button" data-action="select-goku" data-id="${s.id}" aria-label="${esc(s.title)}をはじめる" class="stitch rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] card-pop px-4 py-4 text-left">
-      <p class="text-xs font-bold text-[var(--dim)]">${s.textbook ? esc(s.textbook) + " ・ " : ""}${esc(s.category)}${s.pages ? " " + esc(s.pages) : ""}${S.testedGokuIds.has(s.id) ? `<span class="ml-2 rounded-full bg-[var(--accent-green)] px-2 py-0.5 text-[10px] font-bold text-white">テスト済み</span>` : ""}</p>
-      <h3 class="font-display mt-0.5 text-2xl font-bold text-[var(--text)]">${esc(s.title)}</h3>
-    </button>` })) : [];
-  let setCards = [...kanjiCards, ...gokuCards];
-  if (next && next.type !== "matome" && next.set){
-    const key = `${next.type}:${next.set.id}`;
-    const i = setCards.findIndex((c)=>c.key === key);
-    if (i > 0) setCards = [setCards[i], ...setCards.slice(0, i), ...setCards.slice(i + 1)];
-  }
-  html += `<div class="flex flex-col gap-3">${setCards.map((c)=>c.html).join("")}
-  ${filtered.length === 0 && sets.length > 0 ? `<p class="text-sm text-[var(--dim)]">このテキストのセットはありません。</p>` : ""}
-  ${testedKanjiCount > 0 ? `<button type="button" data-action="toggle-tested-kanji" aria-pressed="${S.showTestedKanji}" aria-label="${S.showTestedKanji ? "テスト済みの漢字セットをかくす" : "テスト済みの漢字セットを表示する"}" class="font-round self-start rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-1.5 text-sm font-bold text-[var(--dim)]">${S.showTestedKanji ? "テスト済みの漢字をかくす" : `テスト済みの漢字を表示する（${testedKanjiCount}件）`}</button>` : ""}
-  ${S.textbookFilter === "すべて" && testedGokuCount > 0 ? `<button type="button" data-action="toggle-tested-goku" aria-pressed="${S.showTestedGoku}" aria-label="${S.showTestedGoku ? "テスト済みの語句セットをかくす" : "テスト済みの語句セットを表示する"}" class="font-round self-start rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-1.5 text-sm font-bold text-[var(--dim)]">${S.showTestedGoku ? "テスト済みの語句をかくす" : `テスト済みの語句を表示する（${testedGokuCount}件）`}</button>` : ""}
-  </div></section>
+  /* 一覧に出るのは、漢字の「次」1件と語句の「次」1件だけ（各タイプ最大1件、合計2件まで）。
+     テスト済みのセットは一覧に出さない（まとめテスト・保護者コーナーから扱う）。 */
+  const kanjiCard = listKanji ? `<button type="button" data-action="select-set" data-id="${listKanji.id}" aria-label="${esc(listKanji.title)}をはじめる" class="stitch rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] card-pop px-4 py-4 text-left">
+      <p class="text-xs font-bold text-[var(--dim)]">${esc(listKanji.textbook)}</p>
+      <h3 class="font-display mt-0.5 text-2xl font-bold text-[var(--text)]">${esc(listKanji.title)}</h3>
+    </button>` : "";
+  const gokuCard = listGoku ? `<button type="button" data-action="select-goku" data-id="${listGoku.id}" aria-label="${esc(listGoku.title)}をはじめる" class="stitch rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] card-pop px-4 py-4 text-left">
+      <p class="text-xs font-bold text-[var(--dim)]">${listGoku.textbook ? esc(listGoku.textbook) + " ・ " : ""}${esc(listGoku.category)}${listGoku.pages ? " " + esc(listGoku.pages) : ""}</p>
+      <h3 class="font-display mt-0.5 text-2xl font-bold text-[var(--text)]">${esc(listGoku.title)}</h3>
+    </button>` : "";
+  html += `<div class="flex flex-col gap-3">${kanjiCard}${gokuCard}</div></section>
   <section aria-label="まとめテスト">
     <button type="button" data-action="open-matome" aria-label="まとめテストをひらく" class="stitch stitch-pink w-full rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] card-pop px-5 py-4 text-left">
       <span class="font-round text-xl font-bold text-[var(--accent)]">まとめテスト</span>
@@ -2263,13 +2255,10 @@ function bindPreview(){
 function bindHome(){
   const on = (action, fn)=>document.querySelectorAll(`[data-action="${action}"]`).forEach((b)=>b.addEventListener("click", ()=>fn(b)));
   on("open-hub", (b)=>{ const s = S.sets.find((x)=>x.id === Number(b.dataset.id)); if (s) openHub(s); });
-  on("filter", (b)=>{ S.textbookFilter = b.dataset.value; render(); });
   on("select-set", (b)=>{ const s = S.sets.find((x)=>x.id === Number(b.dataset.id)); if (s) openHub(s); });
   on("select-goku", (b)=>{ const s = S.gokuSets.find((x)=>x.id === Number(b.dataset.id)); if (s) openGokuHub(s); });
   on("open-next", ()=>openNext());
   on("open-matome", ()=>openMatome());
-  on("toggle-tested-goku", ()=>{ S.showTestedGoku = !S.showTestedGoku; render(); });
-  on("toggle-tested-kanji", ()=>{ S.showTestedKanji = !S.showTestedKanji; render(); });
   on("open-manage", ()=>{ S.view = "manage"; render(); window.scrollTo({ top: 0 }); });
   on("next-auto", async ()=>{ try { await saveNextOverride(null); S.nextOverride = null; } catch (e) { showError(e.message); } render(); });
   on("next-set-kanji", async (b)=>{ const o = { type: "kanji", id: Number(b.dataset.id) }; try { await saveNextOverride(o); S.nextOverride = o; } catch (e) { showError(e.message); } render(); });
