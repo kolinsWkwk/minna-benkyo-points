@@ -1814,7 +1814,7 @@ function bindMatome(){
   });
 }
 /* ================= バージョン管理（キャッシュ対策） ================= */
-const APP_VERSION = "2026.12.04.33";
+const APP_VERSION = "2026.12.04.34";
 function checkForUpdate(){
   try {
     if (sessionStorage.getItem("kanjiUpdateChecked") === APP_VERSION) return;
@@ -4988,8 +4988,8 @@ function bindRegister(){
    問題は2ブロック構成で、各ブロックの直下に解答枠の列。
    各問題は 半角の番号 (1) を横書きのまま-90度回転＋文（対象部分に傍線）。□と指示文は入れない。
    漢字と語句は別々の用紙。漢字は 読み1ページ＋書き取り2ページ（48問）の合計3ページ構成で、
-   印刷画面でページごとに選んで印刷できる。解答ありのときは、選択したページの
-   答え記入済みシートと、選択ページ分だけの解答一覧（最終ページ）が付く。 */
+   印刷画面では「ページ×問題/解答」の項目（漢字なら6項目）を個別にチェックして印刷できる。
+   解答一覧は、選択した解答ページ分だけを最終ページに付ける。 */
 /* 番号は写真どおり半角の (1) 形式。問題番号は横書きのまま90度回転させて縦の列に入れる
    （.pp-num の transform）。解答枠の番号と解答一覧の番号は横書きのまま。 */
 function printParenNum(n){ return `(${n})`; }
@@ -5035,7 +5035,7 @@ function buildKanjiPrint(){
       questions: readings.map((p)=>({ sentence: p.sentence, target: p.target, answer: p.answer })),
     });
   }
-  return { type: "kanji", maxBlock: 12, showAnswers: true, title: `${set.textbook} ${set.title}`, sections };
+  return { type: "kanji", maxBlock: 12, title: `${set.textbook} ${set.title}`, sections };
 }
 function buildGokuPrint(){
   const g = S.goku;
@@ -5046,7 +5046,7 @@ function buildGokuPrint(){
     return { sentence: b.sentence ?? item.example ?? b.target, target: null, answer: item.word };
   });
   return {
-    type: "goku", maxBlock: 8, showAnswers: true,
+    type: "goku", maxBlock: 8,
     title: `${set.textbook ? set.textbook + " ・ " : ""}${set.category} ${set.title}`,
     sections: [{ key: "fill", title: "穴埋め", bannerLabel: `${set.textbook || ""}${set.category}「${set.title}」`, instruction: "★ 次の文の□にあてはまる語句を書きなさい。", questions }],
   };
@@ -5108,39 +5108,43 @@ function printHtml(){
   const pd = S.print;
   if (!pd) return `<p class="py-10 text-center font-bold text-[var(--dim)]">印刷データがありません</p>`;
   const pages = paginatePrint(pd);
-  /* ページごとの選択状態（初期状態は全ページ選択） */
-  if (!Array.isArray(pd.selectedPages) || pd.selectedPages.length !== pages.length){
-    pd.selectedPages = pages.map(()=>true);
+  /* 選択項目は「ページ×問題/解答」: 前半が問題ページ、後半が解答ページ（各ページ順）。
+     漢字なら 書き取り1（問題）・書き取り2（問題）・読み（問題）・書き取り1（解答）・書き取り2（解答）・読み（解答）の6項目。
+     初期状態は全項目選択。 */
+  const itemCount = pages.length * 2;
+  if (!Array.isArray(pd.selItems) || pd.selItems.length !== itemCount){
+    pd.selItems = Array.from({ length: itemCount }, ()=>true);
   }
-  const withAns = pd.showAnswers !== false;
-  const selIdx = pages.map((p, i)=>i).filter((i)=>pd.selectedPages[i]);
-  const pageChecks = pages.map((p, i)=>`<label class="font-round flex items-center gap-1.5 text-sm font-bold text-[var(--text)]"><input type="checkbox" data-action="print-page-toggle" data-page="${i}" ${pd.selectedPages[i] ? "checked" : ""} class="h-5 w-5 accent-[#e56b8c]">${esc(p.label)}</label>`).join("");
+  const selQ = pages.map((p, i)=>i).filter((i)=>pd.selItems[i]);
+  const selA = pages.map((p, i)=>i).filter((i)=>pd.selItems[pages.length + i]);
+  const itemChecks = pages.map((p, i)=>({ label: `${p.label}（問題）`, idx: i }))
+    .concat(pages.map((p, i)=>({ label: `${p.label}（解答）`, idx: pages.length + i })))
+    .map((it)=>`<label class="font-round flex items-center gap-1.5 text-sm font-bold text-[var(--text)]"><input type="checkbox" data-action="print-item-toggle" data-idx="${it.idx}" ${pd.selItems[it.idx] ? "checked" : ""} class="h-5 w-5 accent-[#e56b8c]">${esc(it.label)}</label>`).join("");
   let html = `<div class="flex flex-col gap-4">
     <div class="print-head flex items-center justify-between gap-3">
       <button type="button" data-action="print-back" aria-label="もどる" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-1.5 text-sm font-bold text-[var(--text)]">← もどる</button>
       <span class="font-round text-base font-bold text-[var(--text)]">${esc(pd.title)}</span>
-      <label class="font-round flex items-center gap-1.5 text-sm font-bold text-[var(--text)]"><input type="checkbox" data-action="print-ans-toggle" ${withAns ? "checked" : ""} class="h-5 w-5 accent-[#e56b8c]">解答も印刷する</label>
       <button type="button" data-action="print-do" aria-label="印刷する" class="font-round rounded-full bg-[var(--accent)] btn-pop px-6 py-2 text-base font-bold text-white">印刷する</button>
     </div>
     <div class="print-head flex flex-wrap items-center gap-x-4 gap-y-2">
-      <span class="font-round text-sm font-bold text-[var(--text)]">印刷するページ</span>
-      ${pageChecks}
+      <span class="font-round text-sm font-bold text-[var(--text)]">印刷するもの</span>
+      ${itemChecks}
     </div>
     <div class="print-pages" style="--pp-colw:${pd.type === "goku" ? 20 : 14.4}">`;
   let pageNo = 0;
-  selIdx.forEach((i)=>{
+  selQ.forEach((i)=>{
     pageNo += 1;
     html += `<section class="print-page">${pages[i].blocks.map((b)=>printBlockHtml(b, false)).join("")}<span class="pp-pageno">${pageNo}</span></section>`;
   });
-  if (withAns && selIdx.length > 0){
-    selIdx.forEach((i)=>{
+  if (selA.length > 0){
+    selA.forEach((i)=>{
       pageNo += 1;
       html += `<section class="print-page">${pages[i].blocks.map((b)=>printBlockHtml(b, true)).join("")}<span class="pp-pageno">${pageNo}</span></section>`;
     });
-    /* 解答一覧は、選択したページの問題だけをセクションごとにまとめる */
+    /* 解答一覧は、選択した解答ページの問題だけをセクションごとにまとめる */
     const groups = [];
     const byKey = new Map();
-    selIdx.forEach((i)=>{
+    selA.forEach((i)=>{
       for (const b of pages[i].blocks){
         if (!byKey.has(b.section.key)){ const g = { title: b.section.title, questions: [] }; byKey.set(b.section.key, g); groups.push(g); }
         byKey.get(b.section.key).questions.push(...b.questions);
@@ -5160,12 +5164,8 @@ function bindPrint(){
     render();
   });
   on("print-do", ()=>{ window.print(); });
-  document.querySelectorAll('[data-action="print-ans-toggle"]').forEach((c)=>c.addEventListener("change", ()=>{
-    if (S.print) S.print.showAnswers = c.checked;
-    render();
-  }));
-  document.querySelectorAll('[data-action="print-page-toggle"]').forEach((c)=>c.addEventListener("change", ()=>{
-    if (S.print && Array.isArray(S.print.selectedPages)) S.print.selectedPages[Number(c.dataset.page)] = c.checked;
+  document.querySelectorAll('[data-action="print-item-toggle"]').forEach((c)=>c.addEventListener("change", ()=>{
+    if (S.print && Array.isArray(S.print.selItems)) S.print.selItems[Number(c.dataset.idx)] = c.checked;
     render();
   }));
 }
