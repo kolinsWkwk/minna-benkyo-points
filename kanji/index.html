@@ -858,6 +858,13 @@ function groupPhotoBatches(jobs){
 function photoStatusLabel(status){
   return { pending: "処理待ち", processing: "処理中", ready: "登録済み・公開待ち", needs_check: "要確認あり", published: "公開済み", done: "取り込み済み", error: "読み取り失敗" }[status] || status;
 }
+function photoBatchPublished(b){
+  if (b.status === "published") return true;
+  if (!b.resultSetId || !b.resultSetType) return false;
+  const pool = b.resultSetType === "goku" ? S.allGokuSets : S.allSets;
+  const s = pool.find((x)=>x.id === b.resultSetId);
+  return !!(s && s.published);
+}
 /* ================= セット内容プレビュー（保護者用・読み取り専用） ================= */
 async function openSetPreview(type, setId, opts = {}){
   const pool = type === "goku" ? [...S.allGokuSets, ...S.gokuSets] : [...S.allSets, ...S.sets];
@@ -1475,7 +1482,7 @@ function bindMatome(){
   on("matome-goku", ()=>openMatomeGoku());
 }
 /* ================= バージョン管理（キャッシュ対策） ================= */
-const APP_VERSION = "2026.12.04.13";
+const APP_VERSION = "2026.12.04.14";
 function checkForUpdate(){
   try {
     if (sessionStorage.getItem("kanjiUpdateChecked") === APP_VERSION) return;
@@ -1628,7 +1635,7 @@ function homeHtml(){
         <h3 class="font-round text-lg font-bold text-[var(--text)]">写真から登録</h3>
         <p class="mt-1 text-sm text-[var(--dim)]">教材やテスト結果の写真を送ると、自動で読み取って登録します（反映まで少し時間がかかります）。写真で登録したセットは、内容を確認して「公開する」を押すまで、子どもの画面には出ません。</p>
         <button type="button" data-action="open-photo-register" aria-label="写真で登録する" class="font-round mt-3 w-full rounded-full bg-[var(--accent)] btn-pop px-4 py-2.5 text-sm font-bold text-white">＋ 写真で登録する</button>
-        ${(()=>{ const batches = groupPhotoBatches(S.photoJobs).slice(0, 8); if (batches.length === 0) return ""; return `<ul class="mt-3 flex flex-col gap-2">${batches.map((b)=>{
+        ${(()=>{ const batches = groupPhotoBatches(S.photoJobs).filter((b)=>!photoBatchPublished(b)).slice(0, 8); if (batches.length === 0) return ""; return `<ul class="mt-3 flex flex-col gap-2">${batches.map((b)=>{
           const f = b.first;
           const kindLabel = f.kind === "test_result" ? "テスト結果" : `教材（${f.target === "kanji" ? "漢字" : f.target === "goku" ? "語句" : "おまかせ"}）`;
           const when = new Date(f.createdAt).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -2015,11 +2022,11 @@ function bindPreview(){
       await publishPhotoSet(p.type, p.set.id);
       if (p.fromBatch) await markPhotoBatchPublished(p.fromBatch);
       await refreshHomeData();
-      const pool = p.type === "goku" ? S.allGokuSets : S.allSets;
-      const updated = pool.find((x)=>x.id === p.set.id);
-      p.set = updated || { ...p.set, published: true };
-    } catch (e) { showError(e.message); }
-    render();
+    } catch (e) { showError(e.message); render(); return; }
+    const from = p.from;
+    S.preview = null;
+    if (from === "manage"){ S.view = "manage"; render(); }
+    else goHome();
   });
 }
 function bindHome(){
