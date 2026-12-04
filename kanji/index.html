@@ -964,6 +964,50 @@ async function unmarkSetTested(type, id){
   await saveManualTested();
   await refreshTestedState();
 }
+/* セットごとの表示設定（保護者の個別設定）。app_settings の set_visibility に保存する。
+   個別設定（show/hide）がある場合はテスト済みの既定ルールより優先し、無いセットは既定ルールに従う。 */
+const VIS_KEY = "set_visibility";
+async function loadSetVisibility(){
+  try {
+    const v = await getAppSetting(VIS_KEY);
+    if (!v) return { kanji: {}, goku: {} };
+    const o = JSON.parse(v);
+    const ok = (x)=> (x && typeof x === "object" && !Array.isArray(x)) ? x : {};
+    return { kanji: ok(o?.kanji), goku: ok(o?.goku) };
+  } catch { return { kanji: {}, goku: {} }; }
+}
+async function saveSetVisibility(){
+  await setAppSetting(VIS_KEY, JSON.stringify({ kanji: S.visKanji, goku: S.visGoku }));
+}
+async function setVisSetting(type, id, mode){
+  const o = type === "kanji" ? S.visKanji : S.visGoku;
+  if (mode === "show" || mode === "hide") o[String(id)] = mode; else delete o[String(id)];
+  await saveSetVisibility();
+  render();
+}
+function visModeOf(type, id){
+  const o = type === "kanji" ? S.visKanji : S.visGoku;
+  const v = o ? o[String(id)] : undefined;
+  return v === "show" || v === "hide" ? v : "auto";
+}
+function kanjiSetVisible(s){
+  const m = visModeOf("kanji", s.id);
+  if (m === "show") return true;
+  if (m === "hide") return false;
+  return S.showTestedKanji || !S.testedKanjiIds.has(s.id);
+}
+function gokuSetVisible(s){
+  const m = visModeOf("goku", s.id);
+  if (m === "show") return true;
+  if (m === "hide") return false;
+  return S.showTestedGoku || !S.testedGokuIds.has(s.id);
+}
+function visButtonsHtml(type, s){
+  const mode = visModeOf(type, s.id);
+  const nowText = !s.published ? "未公開" : ((type === "kanji" ? kanjiSetVisible(s) : gokuSetVisible(s)) ? "今は表示中" : "今は非表示");
+  const btn = (m, label)=>`<button type="button" data-action="vis-${type}" data-id="${s.id}" data-vis="${m}" aria-pressed="${mode === m}" aria-label="${esc(s.title)}の表示設定：${label}" class="font-round rounded-full px-3 py-1.5 text-xs font-bold ${mode === m ? "bg-[var(--accent-blue)] text-white" : "border border-[var(--border)] bg-[var(--surface)] btn-pop-soft text-[var(--text)]"}">${label}</button>`;
+  return `<span class="text-xs font-bold text-[var(--dim)]">子どもの一覧：</span>${btn("auto", "自動")}${btn("show", "表示")}${btn("hide", "非表示")}<span class="text-xs text-[var(--dim)]">（${nowText}）</span>`;
+}
 async function loadResultMeta(){
   return sel("kanji_results", "select=label,mode&order=id.desc&limit=1000");
 }
@@ -1108,7 +1152,8 @@ const S = {
   allSets: [], allGokuSets: [], photoJobs: [], photoReg: null,
   testedKanjiIds: new Set(), testedGokuIds: new Set(), matomeKanjiCount: 0, matomeGokuCount: 0,
   manualTestedKanji: new Set(), manualTestedGoku: new Set(),
-  nextOverride: null, showTestedGoku: false, matomeKanji: false,
+  visKanji: {}, visGoku: {},
+  nextOverride: null, showTestedGoku: false, showTestedKanji: false, matomeKanji: false,
   showResolvedKanji: false, showResolvedGoku: false,
   bigDrill: null,
   loading: true,
@@ -1116,6 +1161,75 @@ const S = {
 };
 function currentSet(){
   return S.sets.find((s)=>s.id === S.selectedSetId) ?? S.sets[0] ?? null;
+}
+/* ================= 履歴対応（スマホの戻るボタン／ジェスチャ） ================= */
+const NAV_ID = "kanji";
+let navStack = [];
+let navReady = false;
+let navIgnorePop = 0;
+function navSnapshot(){
+  return {
+    view: S.view, screen: S.screen, hubSet: S.hubSet, hubData: S.hubData,
+    hubLoading: S.hubLoading, hubError: S.hubError, hubKirby: S.hubKirby,
+    goku: S.goku, review: S.review, reg: S.reg, greg: S.greg, photoReg: S.photoReg,
+    selectedSetId: S.selectedSetId, selectedGokuId: S.selectedGokuId,
+    matomeKanji: S.matomeKanji, bigDrill: S.bigDrill,
+    parentOpen: S.parentOpen, parentUnlocked: S.parentUnlocked,
+  };
+}
+function navRestore(snap){
+  S.view = snap.view; S.screen = snap.screen; S.hubSet = snap.hubSet; S.hubData = snap.hubData;
+  S.hubLoading = snap.hubLoading; S.hubError = snap.hubError; S.hubKirby = snap.hubKirby;
+  S.goku = snap.goku; S.review = snap.review; S.reg = snap.reg; S.greg = snap.greg; S.photoReg = snap.photoReg;
+  S.selectedSetId = snap.selectedSetId; S.selectedGokuId = snap.selectedGokuId;
+  S.matomeKanji = snap.matomeKanji; S.bigDrill = snap.bigDrill;
+  S.parentOpen = snap.parentOpen; S.parentUnlocked = snap.parentUnlocked;
+}
+function navKey(){
+  const v = S.view;
+  if (!v) return null;
+  let k = v;
+  if (v === "hub") k = "hub:" + (S.hubSet ? S.hubSet.id : "?") + ":" + (S.screen ? S.screen.mode : "menu");
+  else if (v === "goku") k = "goku:" + (S.goku && S.goku.set ? S.goku.set.id : "review") + ":" + (S.goku && S.goku.screen ? S.goku.screen.mode : "menu");
+  else if (v === "append") k = "append:" + (S.reg && S.reg.set ? S.reg.set.id : "?");
+  if (S.bigDrill) k += ":big";
+  return k;
+}
+function navInit(){
+  if (navReady) return;
+  navReady = true;
+  navStack = [{ key: navKey(), snap: navSnapshot() }];
+  try { history.replaceState({ nav: NAV_ID, depth: 0 }, ""); } catch (e) {}
+  window.addEventListener("popstate", navOnPopState);
+}
+function navSync(){
+  if (!navReady) return;
+  const key = navKey();
+  if (key == null || navStack.length === 0) return;
+  const top = navStack[navStack.length - 1];
+  if (key === top.key){ top.snap = navSnapshot(); return; }
+  for (let i = navStack.length - 2; i >= 0; i--){
+    if (navStack[i].key === key){
+      const pops = navStack.length - 1 - i;
+      navStack.length = i + 1;
+      navStack[i].snap = navSnapshot();
+      navIgnorePop++;
+      try { history.go(-pops); } catch (e) {}
+      return;
+    }
+  }
+  navStack.push({ key, snap: navSnapshot() });
+  try { history.pushState({ nav: NAV_ID, depth: navStack.length - 1 }, ""); } catch (e) {}
+}
+function navOnPopState(e){
+  if (navIgnorePop > 0){ navIgnorePop--; return; }
+  if (!navReady) return;
+  const st = e.state;
+  if (!st || st.nav !== NAV_ID || typeof st.depth !== "number") return;
+  if (st.depth >= navStack.length - 1) return;
+  navStack.length = st.depth + 1;
+  navRestore(navStack[st.depth].snap);
+  render();
 }
 function render(){
   const app = document.getElementById("app");
@@ -1132,8 +1246,10 @@ function render(){
   else if (S.view === "gokuRegister") inner = gokuRegisterHtml();
   else if (S.view === "photoReg") inner = photoRegHtml();
   else if (S.view === "matome") inner = matomeHtml();
+  else if (S.view === "manage") inner = manageHtml();
   app.innerHTML = `<div class="star-bg min-h-screen"><main class="mx-auto w-full max-w-2xl px-4 pt-4 pb-10">${inner}</main></div>` + bigKanjiOverlayHtml();
   bindCurrent();
+  navSync();
 }
 function bindCurrent(){
   document.querySelectorAll('[data-action="big-close"]').forEach((b)=>b.addEventListener("click", ()=>{ S.bigDrill = null; render(); }));
@@ -1149,20 +1265,24 @@ function bindCurrent(){
   else if (S.view === "gokuRegister") bindGokuRegister();
   else if (S.view === "photoReg") bindPhotoReg();
   else if (S.view === "matome") bindMatome();
+  else if (S.view === "manage") bindManage();
 }
 async function refreshHomeData(){
-  const [sets, mistakes, results, gokuSets, gokuMistakes, meta, override, allSets, allGokuSets, photoJobs, manualTested] = await Promise.all([
+  const [sets, mistakes, results, gokuSets, gokuMistakes, meta, override, allSets, allGokuSets, photoJobs, manualTested, vis] = await Promise.all([
     loadSets(), loadMistakes(true), loadResults(8),
     loadGokuSets().catch(()=>[]), loadGokuMistakes(true).catch(()=>[]),
     loadResultMeta().catch(()=>[]), loadNextOverride().catch(()=>null),
     loadSets(true).catch(()=>[]), loadGokuSets(true).catch(()=>[]), loadPhotoJobs().catch(()=>[]),
     loadManualTested().catch(()=>({ kanji: [], goku: [] })),
+    loadSetVisibility().catch(()=>({ kanji: {}, goku: {} })),
   ]);
   S.sets = sets; S.mistakes = mistakes; S.results = results;
   S.gokuSets = gokuSets; S.gokuMistakes = gokuMistakes;
   S.allSets = allSets; S.allGokuSets = allGokuSets; S.photoJobs = photoJobs;
   S.manualTestedKanji = new Set(manualTested.kanji);
   S.manualTestedGoku = new Set(manualTested.goku);
+  S.visKanji = vis.kanji || {};
+  S.visGoku = vis.goku || {};
   S.nextOverride = override;
   computeTestedState(meta);
   if (S.selectedSetId !== null && !sets.some((s)=>s.id === S.selectedSetId)) S.selectedSetId = null;
@@ -1318,7 +1438,7 @@ function bindMatome(){
   on("matome-goku", ()=>openMatomeGoku());
 }
 /* ================= バージョン管理（キャッシュ対策） ================= */
-const APP_VERSION = "2026.12.04.10";
+const APP_VERSION = "2026.12.04.11";
 function checkForUpdate(){
   try {
     if (sessionStorage.getItem("kanjiUpdateChecked") === APP_VERSION) return;
@@ -1338,6 +1458,7 @@ async function startApp(){
   checkForUpdate();
   S.loading = true;
   S.view = "home";
+  navInit();
   render();
   try { await refreshHomeData(); } catch (e) { showError(e.message); }
   S.loading = false;
@@ -1389,7 +1510,9 @@ function homeHtml(){
   if (!S.homeKirby) S.homeKirby = randomKirbyKey();
   const next = currentNext();
   const testedGokuCount = S.gokuSets.filter((s)=>S.testedGokuIds.has(s.id)).length;
-  const visibleGoku = S.gokuSets.filter((s)=> S.showTestedGoku || !S.testedGokuIds.has(s.id));
+  const visibleGoku = S.gokuSets.filter((s)=>gokuSetVisible(s));
+  const testedKanjiCount = filtered.filter((s)=>S.testedKanjiIds.has(s.id)).length;
+  const visibleKanji = filtered.filter((s)=>kanjiSetVisible(s));
 
   let html = `<div class="flex flex-col gap-6">`;
   if (next){
@@ -1426,13 +1549,14 @@ function homeHtml(){
   if (textbooks.length > 1){
     html += `<div class="mb-3 flex flex-wrap gap-2" role="group" aria-label="テキストで絞り込み">${["すべて", ...textbooks].map((t)=>`<button type="button" data-action="filter" data-value="${esc(t)}" aria-pressed="${S.textbookFilter === t}" class="font-round rounded-full px-4 py-1.5 text-sm font-bold ${S.textbookFilter === t ? "bg-[var(--accent-blue)] text-white" : "border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"}">${esc(t)}</button>`).join("")}</div>`;
   }
-  html += `<div class="flex flex-col gap-3">${filtered.map((s)=>{
+  html += `<div class="flex flex-col gap-3">${visibleKanji.map((s)=>{
     return `<button type="button" data-action="select-set" data-id="${s.id}" aria-label="${esc(s.title)}をはじめる" class="stitch rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] card-pop px-4 py-4 text-left">
       <p class="text-xs font-bold text-[var(--dim)]">${esc(s.textbook)}${S.testedKanjiIds.has(s.id) ? `<span class="ml-2 rounded-full bg-[var(--accent-green)] px-2 py-0.5 text-[10px] font-bold text-white">テスト済み</span>` : ""}</p>
       <h3 class="font-display mt-0.5 text-2xl font-bold text-[var(--text)]">${esc(s.title)}</h3>
     </button>`;
   }).join("")}
   ${filtered.length === 0 && sets.length > 0 ? `<p class="text-sm text-[var(--dim)]">このテキストのセットはありません。</p>` : ""}
+  ${testedKanjiCount > 0 ? `<button type="button" data-action="toggle-tested-kanji" aria-pressed="${S.showTestedKanji}" aria-label="${S.showTestedKanji ? "テスト済みの漢字セットをかくす" : "テスト済みの漢字セットを表示する"}" class="font-round self-start rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-1.5 text-sm font-bold text-[var(--dim)]">${S.showTestedKanji ? "テスト済みの漢字をかくす" : `テスト済みの漢字を表示する（${testedKanjiCount}件）`}</button>` : ""}
   ${S.textbookFilter === "すべて" && testedGokuCount > 0 ? `<button type="button" data-action="toggle-tested-goku" aria-pressed="${S.showTestedGoku}" aria-label="${S.showTestedGoku ? "テスト済みの語句セットをかくす" : "テスト済みの語句セットを表示する"}" class="font-round self-start rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-1.5 text-sm font-bold text-[var(--dim)]">${S.showTestedGoku ? "テスト済みの語句をかくす" : `テスト済みの語句を表示する（${testedGokuCount}件）`}</button>` : ""}
   ${S.textbookFilter === "すべて" ? visibleGoku.map((s)=>{
     return `<button type="button" data-action="select-goku" data-id="${s.id}" aria-label="${esc(s.title)}をはじめる" class="stitch rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] card-pop px-4 py-4 text-left">
@@ -1457,48 +1581,10 @@ function homeHtml(){
   if (S.parentOpen && !S.parentUnlocked) html += pinGateHtml();
   if (S.parentOpen && S.parentUnlocked){
     html += `<div class="flex flex-col gap-4">
-      <section aria-label="セットの登録と管理">
-        <h3 class="font-round text-lg font-bold text-[var(--text)]">セットの登録・管理</h3>
-        <button type="button" data-action="open-register" aria-label="新しいセットを登録する" class="font-round mt-3 w-full rounded-full bg-[var(--accent)] btn-pop px-4 py-2.5 text-sm font-bold text-white">＋ 新しいセットを登録</button>
-        ${S.allSets.length > 0 ? `<ul class="mt-3 flex flex-col gap-2">${S.allSets.map((s)=>{
-          const deleting = S.confirmDeleteId === s.id;
-          return `<li class="flex items-center justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5">
-            <span class="min-w-0">
-              <span class="block truncate text-base font-bold text-[var(--text)]">${esc(s.title)}</span>
-              <span class="text-xs text-[var(--dim)]">${esc(s.textbook)}</span>${s.published ? "" : `<span class="ml-2 rounded-full bg-[var(--accent)] px-2 py-0.5 text-[10px] font-bold text-white">未公開</span>`}${S.manualTestedKanji.has(s.id) ? `<span class="ml-2 rounded-full bg-[var(--accent-green)] px-2 py-0.5 text-[10px] font-bold text-white">テスト済（手動）</span>` : (S.testedKanjiIds.has(s.id) ? `<span class="ml-2 rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] font-bold text-[var(--dim)]">テスト済</span>` : "")}
-            </span>
-            <span class="flex shrink-0 flex-wrap gap-2">
-              ${s.published ? "" : `<button type="button" data-action="publish-set" data-id="${s.id}" aria-label="${esc(s.title)}を公開する" class="font-round rounded-full bg-[var(--accent-green)] btn-pop px-4 py-2 text-sm font-bold text-white">公開する</button>`}
-              ${S.manualTestedKanji.has(s.id) ? `<button type="button" data-action="unmark-tested-kanji" data-id="${s.id}" aria-label="${esc(s.title)}のテスト済を取り消す" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-2 text-sm font-bold text-[var(--text)]">テスト済を取り消す</button>` : ""}
-              <button type="button" data-action="open-append" data-id="${s.id}" aria-label="${esc(s.title)}に問題を追加する" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-2 text-sm font-bold text-[var(--text)]">問題を追加（発展）</button>
-              ${deleting
-                ? `<button type="button" data-action="delete-set" data-id="${s.id}" aria-label="${esc(s.title)}の削除を確定する" class="font-round rounded-full bg-[var(--accent)] btn-pop px-4 py-2 text-sm font-bold text-white">本当に削除する</button>
-                   <button type="button" data-action="cancel-delete" aria-label="削除をやめる" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-2 text-sm font-bold text-[var(--text)]">やめる</button>`
-                : `<button type="button" data-action="confirm-delete" data-id="${s.id}" aria-label="${esc(s.title)}を削除する" class="font-round rounded-full px-3 py-2 text-sm font-bold text-[var(--dim)]">削除</button>`}
-            </span>
-          </li>`;
-        }).join("")}</ul>` : ""}
-      </section>
-      <section aria-label="語句セットの登録と管理">
-        <h3 class="font-round text-lg font-bold text-[var(--text)]">語句セットの登録・管理</h3>
-        <button type="button" data-action="open-goku-register" aria-label="新しい語句セットを登録する" class="font-round mt-3 w-full rounded-full bg-[var(--accent)] btn-pop px-4 py-2.5 text-sm font-bold text-white">＋ 新しい語句セットを登録</button>
-        ${S.allGokuSets.length > 0 ? `<ul class="mt-3 flex flex-col gap-2">${S.allGokuSets.map((s)=>{
-          const deleting = S.confirmDeleteGokuId === s.id;
-          return `<li class="flex items-center justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5">
-            <span class="min-w-0">
-              <span class="block truncate text-base font-bold text-[var(--text)]">${esc(s.title)}</span>
-              <span class="text-xs text-[var(--dim)]">${s.textbook ? esc(s.textbook) + " ・ " : ""}${esc(s.category)}${s.pages ? " " + esc(s.pages) : ""}</span>${s.published ? "" : `<span class="ml-2 rounded-full bg-[var(--accent)] px-2 py-0.5 text-[10px] font-bold text-white">未公開</span>`}${S.manualTestedGoku.has(s.id) ? `<span class="ml-2 rounded-full bg-[var(--accent-green)] px-2 py-0.5 text-[10px] font-bold text-white">テスト済（手動）</span>` : (S.testedGokuIds.has(s.id) ? `<span class="ml-2 rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] font-bold text-[var(--dim)]">テスト済</span>` : "")}
-            </span>
-            <span class="flex shrink-0 flex-wrap gap-2">
-              ${s.published ? "" : `<button type="button" data-action="publish-goku-set" data-id="${s.id}" aria-label="${esc(s.title)}を公開する" class="font-round rounded-full bg-[var(--accent-green)] btn-pop px-4 py-2 text-sm font-bold text-white">公開する</button>`}
-              ${S.manualTestedGoku.has(s.id) ? `<button type="button" data-action="unmark-tested-goku" data-id="${s.id}" aria-label="${esc(s.title)}のテスト済を取り消す" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-2 text-sm font-bold text-[var(--text)]">テスト済を取り消す</button>` : ""}
-              ${deleting
-                ? `<button type="button" data-action="delete-goku-set" data-id="${s.id}" aria-label="${esc(s.title)}の削除を確定する" class="font-round rounded-full bg-[var(--accent)] btn-pop px-4 py-2 text-sm font-bold text-white">本当に削除する</button>
-                   <button type="button" data-action="cancel-delete-goku" aria-label="削除をやめる" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-2 text-sm font-bold text-[var(--text)]">やめる</button>`
-                : `<button type="button" data-action="confirm-delete-goku" data-id="${s.id}" aria-label="${esc(s.title)}を削除する" class="font-round rounded-full px-3 py-2 text-sm font-bold text-[var(--dim)]">削除</button>`}
-            </span>
-          </li>`;
-        }).join("")}</ul>` : ""}
+      <section aria-label="セット管理">
+        <h3 class="font-round text-lg font-bold text-[var(--text)]">セット管理</h3>
+        <p class="mt-1 text-sm text-[var(--dim)]">セットの登録・削除と、回ごとの表示／非表示は管理画面で行います。</p>
+        <button type="button" data-action="open-manage" aria-label="セット管理をひらく" class="font-round mt-3 w-full rounded-full bg-[var(--accent)] btn-pop px-4 py-2.5 text-sm font-bold text-white">セット管理をひらく</button>
       </section>
       <section aria-label="写真から登録">
         <h3 class="font-round text-lg font-bold text-[var(--text)]">写真から登録</h3>
@@ -1664,6 +1750,111 @@ function pinChangeHtml(){
   html += `</section>`;
   return html;
 }
+function manageHtml(){
+  return `<div class="flex flex-col gap-4">
+    <div class="flex items-center justify-between">
+      <button type="button" data-action="manage-back" aria-label="もどる" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-1.5 text-sm font-bold text-[var(--text)]">← もどる</button>
+    </div>
+    <h2 class="font-display text-3xl font-bold text-[var(--text)]">セット管理</h2>
+    <p class="text-sm leading-relaxed text-[var(--dim)]">「子どもの一覧」は、子どもの画面のセット一覧に出すかどうかです。「自動」はテスト済みになったら消える既定の動き、「表示」はテスト済みでも出し続け、「非表示」は常に出しません。非表示のセットも、まとめテストには含まれます。</p>
+    <div class="flex flex-col gap-5">
+      <section aria-label="セットの登録と管理">
+        <h3 class="font-round text-lg font-bold text-[var(--text)]">セットの登録・管理</h3>
+        <button type="button" data-action="open-register" aria-label="新しいセットを登録する" class="font-round mt-3 w-full rounded-full bg-[var(--accent)] btn-pop px-4 py-2.5 text-sm font-bold text-white">＋ 新しいセットを登録</button>
+        ${S.allSets.length > 0 ? `<ul class="mt-3 flex flex-col gap-2">${S.allSets.map((s)=>{
+          const deleting = S.confirmDeleteId === s.id;
+          return `<li class="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5">
+            <div class="flex items-center justify-between gap-3">
+            <span class="min-w-0">
+              <span class="block truncate text-base font-bold text-[var(--text)]">${esc(s.title)}</span>
+              <span class="text-xs text-[var(--dim)]">${esc(s.textbook)}</span>${s.published ? "" : `<span class="ml-2 rounded-full bg-[var(--accent)] px-2 py-0.5 text-[10px] font-bold text-white">未公開</span>`}${S.manualTestedKanji.has(s.id) ? `<span class="ml-2 rounded-full bg-[var(--accent-green)] px-2 py-0.5 text-[10px] font-bold text-white">テスト済（手動）</span>` : (S.testedKanjiIds.has(s.id) ? `<span class="ml-2 rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] font-bold text-[var(--dim)]">テスト済</span>` : "")}
+            </span>
+            <span class="flex shrink-0 flex-wrap gap-2">
+              ${s.published ? "" : `<button type="button" data-action="publish-set" data-id="${s.id}" aria-label="${esc(s.title)}を公開する" class="font-round rounded-full bg-[var(--accent-green)] btn-pop px-4 py-2 text-sm font-bold text-white">公開する</button>`}
+              ${S.manualTestedKanji.has(s.id) ? `<button type="button" data-action="unmark-tested-kanji" data-id="${s.id}" aria-label="${esc(s.title)}のテスト済を取り消す" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-2 text-sm font-bold text-[var(--text)]">テスト済を取り消す</button>` : ""}
+              <button type="button" data-action="open-append" data-id="${s.id}" aria-label="${esc(s.title)}に問題を追加する" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-2 text-sm font-bold text-[var(--text)]">問題を追加（発展）</button>
+              ${deleting
+                ? `<button type="button" data-action="delete-set" data-id="${s.id}" aria-label="${esc(s.title)}の削除を確定する" class="font-round rounded-full bg-[var(--accent)] btn-pop px-4 py-2 text-sm font-bold text-white">本当に削除する</button>
+                   <button type="button" data-action="cancel-delete" aria-label="削除をやめる" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-2 text-sm font-bold text-[var(--text)]">やめる</button>`
+                : `<button type="button" data-action="confirm-delete" data-id="${s.id}" aria-label="${esc(s.title)}を削除する" class="font-round rounded-full px-3 py-2 text-sm font-bold text-[var(--dim)]">削除</button>`}
+            </span>
+            </div>
+            <div class="mt-2 flex flex-wrap items-center gap-1.5">${visButtonsHtml("kanji", s)}</div>
+          </li>`;
+        }).join("")}</ul>` : ""}
+      </section>
+      <section aria-label="語句セットの登録と管理">
+        <h3 class="font-round text-lg font-bold text-[var(--text)]">語句セットの登録・管理</h3>
+        <button type="button" data-action="open-goku-register" aria-label="新しい語句セットを登録する" class="font-round mt-3 w-full rounded-full bg-[var(--accent)] btn-pop px-4 py-2.5 text-sm font-bold text-white">＋ 新しい語句セットを登録</button>
+        ${S.allGokuSets.length > 0 ? `<ul class="mt-3 flex flex-col gap-2">${S.allGokuSets.map((s)=>{
+          const deleting = S.confirmDeleteGokuId === s.id;
+          return `<li class="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5">
+            <div class="flex items-center justify-between gap-3">
+            <span class="min-w-0">
+              <span class="block truncate text-base font-bold text-[var(--text)]">${esc(s.title)}</span>
+              <span class="text-xs text-[var(--dim)]">${s.textbook ? esc(s.textbook) + " ・ " : ""}${esc(s.category)}${s.pages ? " " + esc(s.pages) : ""}</span>${s.published ? "" : `<span class="ml-2 rounded-full bg-[var(--accent)] px-2 py-0.5 text-[10px] font-bold text-white">未公開</span>`}${S.manualTestedGoku.has(s.id) ? `<span class="ml-2 rounded-full bg-[var(--accent-green)] px-2 py-0.5 text-[10px] font-bold text-white">テスト済（手動）</span>` : (S.testedGokuIds.has(s.id) ? `<span class="ml-2 rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] font-bold text-[var(--dim)]">テスト済</span>` : "")}
+            </span>
+            <span class="flex shrink-0 flex-wrap gap-2">
+              ${s.published ? "" : `<button type="button" data-action="publish-goku-set" data-id="${s.id}" aria-label="${esc(s.title)}を公開する" class="font-round rounded-full bg-[var(--accent-green)] btn-pop px-4 py-2 text-sm font-bold text-white">公開する</button>`}
+              ${S.manualTestedGoku.has(s.id) ? `<button type="button" data-action="unmark-tested-goku" data-id="${s.id}" aria-label="${esc(s.title)}のテスト済を取り消す" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-2 text-sm font-bold text-[var(--text)]">テスト済を取り消す</button>` : ""}
+              ${deleting
+                ? `<button type="button" data-action="delete-goku-set" data-id="${s.id}" aria-label="${esc(s.title)}の削除を確定する" class="font-round rounded-full bg-[var(--accent)] btn-pop px-4 py-2 text-sm font-bold text-white">本当に削除する</button>
+                   <button type="button" data-action="cancel-delete-goku" aria-label="削除をやめる" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-2 text-sm font-bold text-[var(--text)]">やめる</button>`
+                : `<button type="button" data-action="confirm-delete-goku" data-id="${s.id}" aria-label="${esc(s.title)}を削除する" class="font-round rounded-full px-3 py-2 text-sm font-bold text-[var(--dim)]">削除</button>`}
+            </span>
+            </div>
+            <div class="mt-2 flex flex-wrap items-center gap-1.5">${visButtonsHtml("goku", s)}</div>
+          </li>`;
+        }).join("")}</ul>` : ""}
+      </section>
+    </div>
+  </div>`;
+}
+function bindManage(){
+  const on = (action, fn)=>document.querySelectorAll(`[data-action="${action}"]`).forEach((b)=>b.addEventListener("click", ()=>fn(b)));
+  on("manage-back", ()=>goHome());
+  on("open-register", ()=>{ initRegister(null); S.view = "register"; render(); });
+  on("open-append", (b)=>{ const s = S.allSets.find((x)=>x.id === Number(b.dataset.id)); if (s){ initRegister(s); S.view = "append"; render(); } });
+  on("publish-set", async (b)=>{
+    try { await publishPhotoSet("kanji", Number(b.dataset.id)); await refreshHomeData(); }
+    catch (e) { showError(e.message); }
+    render();
+  });
+  on("unmark-tested-kanji", async (b)=>{
+    try { await unmarkSetTested("kanji", Number(b.dataset.id)); await refreshHomeData(); }
+    catch (e) { showError(e.message); }
+    render();
+  });
+  on("confirm-delete", (b)=>{ S.confirmDeleteId = Number(b.dataset.id); render(); });
+  on("cancel-delete", ()=>{ S.confirmDeleteId = null; render(); });
+  on("delete-set", async (b)=>{
+    const id = Number(b.dataset.id);
+    try { await deleteSet(id); S.confirmDeleteId = null; await refreshHomeData(); }
+    catch (e) { showError(e.message); }
+    render();
+  });
+  on("open-goku-register", ()=>{ initGokuRegister(); S.view = "gokuRegister"; render(); });
+  on("publish-goku-set", async (b)=>{
+    try { await publishPhotoSet("goku", Number(b.dataset.id)); await refreshHomeData(); }
+    catch (e) { showError(e.message); }
+    render();
+  });
+  on("unmark-tested-goku", async (b)=>{
+    try { await unmarkSetTested("goku", Number(b.dataset.id)); await refreshHomeData(); }
+    catch (e) { showError(e.message); }
+    render();
+  });
+  on("confirm-delete-goku", (b)=>{ S.confirmDeleteGokuId = Number(b.dataset.id); render(); });
+  on("cancel-delete-goku", ()=>{ S.confirmDeleteGokuId = null; render(); });
+  on("delete-goku-set", async (b)=>{
+    const id = Number(b.dataset.id);
+    try { await deleteGokuSet(id); S.confirmDeleteGokuId = null; await refreshHomeData(); }
+    catch (e) { showError(e.message); }
+    render();
+  });
+  on("vis-kanji", async (b)=>{ try { await setVisSetting("kanji", Number(b.dataset.id), b.dataset.vis); } catch (e) { showError(e.message); } });
+  on("vis-goku", async (b)=>{ try { await setVisSetting("goku", Number(b.dataset.id), b.dataset.vis); } catch (e) { showError(e.message); } });
+}
 function bindHome(){
   const on = (action, fn)=>document.querySelectorAll(`[data-action="${action}"]`).forEach((b)=>b.addEventListener("click", ()=>fn(b)));
   on("open-hub", (b)=>{ const s = S.sets.find((x)=>x.id === Number(b.dataset.id)); if (s) openHub(s); });
@@ -1673,6 +1864,8 @@ function bindHome(){
   on("open-next", ()=>openNext());
   on("open-matome", ()=>openMatome());
   on("toggle-tested-goku", ()=>{ S.showTestedGoku = !S.showTestedGoku; render(); });
+  on("toggle-tested-kanji", ()=>{ S.showTestedKanji = !S.showTestedKanji; render(); });
+  on("open-manage", ()=>{ S.view = "manage"; render(); window.scrollTo({ top: 0 }); });
   on("next-auto", async ()=>{ try { await saveNextOverride(null); S.nextOverride = null; } catch (e) { showError(e.message); } render(); });
   on("next-set-kanji", async (b)=>{ const o = { type: "kanji", id: Number(b.dataset.id) }; try { await saveNextOverride(o); S.nextOverride = o; } catch (e) { showError(e.message); } render(); });
   on("next-set-goku", async (b)=>{ const o = { type: "goku", id: Number(b.dataset.id) }; try { await saveNextOverride(o); S.nextOverride = o; } catch (e) { showError(e.message); } render(); });
