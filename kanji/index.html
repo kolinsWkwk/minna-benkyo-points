@@ -1565,7 +1565,7 @@ function bindMatome(){
   on("matome-goku", ()=>openMatomeGoku());
 }
 /* ================= バージョン管理（キャッシュ対策） ================= */
-const APP_VERSION = "2026.12.04.18";
+const APP_VERSION = "2026.12.04.19";
 function checkForUpdate(){
   try {
     if (sessionStorage.getItem("kanjiUpdateChecked") === APP_VERSION) return;
@@ -2840,12 +2840,6 @@ function gokuHubHtml(){
         ${randomKirbyHtml(g.kirby || (g.kirby = randomKirbyKey()))}
       </div>
     </div>
-    ${g.items && g.items.length > 0 ? `<div class="grid grid-cols-2 gap-2" aria-label="この回の語句一覧">
-      ${g.items.map((it)=>`<div class="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2">
-        <span class="font-display text-lg font-bold leading-none text-[var(--text)]">${esc(it.word)}</span>
-        ${it.reading ? `<span class="ml-1 text-[11px] font-bold text-[var(--dim)]">${esc(it.reading)}</span>` : ""}
-      </div>`).join("")}
-    </div>` : ""}
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
       ${modes.map((m)=>`<button type="button" data-action="goku-mode" data-mode="${m.key}" aria-label="${esc(set.title)}の${m.title}をはじめる" class="stitch ${m.stitch} rounded-[var(--radius)] border-2 bg-[var(--surface)] card-pop px-5 py-4 text-left" style="border-color:${m.color}">
         <span class="flex items-center justify-between gap-3">
