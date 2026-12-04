@@ -1610,7 +1610,7 @@ function bindMatome(){
   });
 }
 /* ================= バージョン管理（キャッシュ対策） ================= */
-const APP_VERSION = "2026.12.04.20";
+const APP_VERSION = "2026.12.04.21";
 function checkForUpdate(){
   try {
     if (sessionStorage.getItem("kanjiUpdateChecked") === APP_VERSION) return;
@@ -1676,7 +1676,7 @@ function groupMistakes(items){
   return groups;
 }
 /* ================= 復習の回えらび =================
-   復習ボタン（トップ画面・保護者コーナー共通）を押すと、まず回（セット）を選ぶ。
+   復習ボタン（保護者コーナーの中だけにある）を押すと、まず回（セット）を選ぶ。
    未直しのある回が1つだけなら、選択画面を挟まずそのまま始める。 */
 const REVIEW_PICK_TITLES = { reading: "読みの復習", writing: "書きの復習", meaning: "意味の復習", fill: "穴埋めの復習", test: "書き取りの復習" };
 function openReviewPick(target, kind){
@@ -1798,16 +1798,7 @@ function homeHtml(){
     </button>
   </section>`;
 
-  /* まちがいの復習は、トップ画面ではボタンだけ出す（件数・一覧は出さない）。
-     押すと回を選ぶ画面に進み、選んだ回の分だけ復習する。 */
-  const openReadingTop = allMistakes.some((m)=>m.kind === "reading" && m.status !== "done");
-  const openWritingTop = allMistakes.some((m)=>m.kind === "writing" && m.status !== "done");
-  if (openReadingTop || openWritingTop){
-    html += `<section aria-label="まちがえた問題の復習" class="flex flex-col gap-3">
-      ${openReadingTop ? `<button type="button" data-action="open-review-reading" aria-label="読みの復習をはじめる" class="font-round w-full rounded-full bg-[var(--accent-blue)] btn-pop px-5 py-3.5 text-lg font-bold text-white">読みの復習をする</button>` : ""}
-      ${openWritingTop ? `<button type="button" data-action="open-review-writing" aria-label="書きの復習をはじめる" class="font-round w-full rounded-full bg-[var(--accent)] btn-pop px-5 py-3.5 text-lg font-bold text-white">書きの復習をする</button>` : ""}
-    </section>`;
-  }
+  /* まちがいの復習の入口は保護者コーナーの中だけ（ホーム＝子ども画面には出さない）。 */
 
   /* 保護者コーナー */
   html += `<section aria-label="保護者コーナー" class="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 py-4">
@@ -2940,10 +2931,6 @@ function gokuHubHtml(){
   if (!g.set) return "";
   const set = g.set;
   const label = labelOfGokuSet(set);
-  const openM = S.gokuMistakes.filter((m)=>m.status === "open" && m.setLabel === label);
-  const meaningN = openM.filter((m)=>m.kind === "meaning").length;
-  const fillN = openM.filter((m)=>m.kind === "fill").length;
-  const testN = openM.filter((m)=>m.kind === "test").length;
   const modes = [
     { key: "copy", title: "書き写し", color: "var(--accent)", art: "reading", stitch: "stitch-pink" },
     { key: "test", title: "書き取り", color: "var(--accent)", art: "hero", stitch: "stitch-pink" },
@@ -2976,9 +2963,6 @@ function gokuHubHtml(){
     ${set.id > 0 ? (S.testedGokuIds.has(set.id)
       ? `<p class="text-center"><span class="inline-block rounded-full bg-[var(--accent-green)] px-4 py-1.5 text-sm font-bold text-white">テスト済み</span></p>`
       : `<button type="button" data-action="mark-tested-goku" aria-label="このセットをテスト済にする" class="font-round w-full rounded-full border-2 border-[var(--accent-green)] bg-[var(--surface)] btn-pop-soft px-5 py-3 text-base font-bold text-[var(--accent-green)]">テスト済にする</button>`) : ""}
-    ${meaningN > 0 ? `<button type="button" data-action="goku-review-meaning" aria-label="意味の復習をはじめる" class="font-round w-full rounded-full bg-[var(--accent-blue)] btn-pop px-5 py-3 text-base font-bold text-white">意味の復習をする（${meaningN}件・2択）</button>` : ""}
-    ${fillN > 0 ? `<button type="button" data-action="goku-review-fill" aria-label="穴埋めの復習をはじめる" class="font-round w-full rounded-full bg-[var(--accent)] btn-pop px-5 py-3 text-base font-bold text-white">穴埋めの復習をする（${fillN}件・紙に書く）</button>` : ""}
-    ${testN > 0 ? `<button type="button" data-action="goku-review-test" aria-label="書き取りの復習をはじめる" class="font-round w-full rounded-full bg-[var(--accent)] btn-pop px-5 py-3 text-base font-bold text-white">書き取りの復習をする（${testN}件・紙に書く）</button>` : ""}
   </div>`;
 }
 /* ---------- 語句：書き写し ---------- */
@@ -3625,18 +3609,6 @@ function bindGokuHub(){
       else if (mode === "quiz") initGokuQuiz();
       else if (mode === "fill") initGokuFill();
       else if (mode === "test") initGokuTest();
-    });
-    on("goku-review-meaning", ()=>{
-      const label = labelOfGokuSet(g.set);
-      startGokuReview(S.gokuMistakes.filter((m)=>m.kind === "meaning" && m.status === "open" && m.setLabel === label), "meaning");
-    });
-    on("goku-review-fill", ()=>{
-      const label = labelOfGokuSet(g.set);
-      startGokuReview(S.gokuMistakes.filter((m)=>m.kind === "fill" && m.status === "open" && m.setLabel === label), "fill");
-    });
-    on("goku-review-test", ()=>{
-      const label = labelOfGokuSet(g.set);
-      startGokuReview(S.gokuMistakes.filter((m)=>m.kind === "test" && m.status === "open" && m.setLabel === label), "test");
     });
     return;
   }
