@@ -1102,15 +1102,16 @@ async function loadResultMeta(){
   }
   return out;
 }
-/* テスト済み判定は各セットの記録ベース（漢字=小テスト結果の登録、語句=テストモードの記録）。
-   まとめ実施回数は mode="matome" の記録から数え、サイクル計算の目安にだけ使う。 */
+/* テスト済み判定は各セットの記録ベース（漢字=小テスト結果の登録、語句=テストモードの記録）と手動マークのみ。
+   まとめ回（mode="matome"）の記録はテスト済み判定にもまとめ回の候補にも影響しない。
+   matomeDone 系は旧仕様の名残で、候補の絞り込みには使わない。 */
 function computeTestedState(meta){
   S.resultMeta = meta;
   const tK = new Set(), tG = new Set();
   const dK = new Set(), dG = new Set();
   let mK = 0, mG = 0;
   const hasLabel = (label, base)=> label === base || label.startsWith(base + " ");
-  /* まとめ記録のラベルは「まとめテスト 漢字：<対象ラベル>、… 種別」の形で対象セットを列挙する。
+  /* 旧形式のまとめ記録ラベルは「まとめテスト 漢字：<対象ラベル>、… 種別」の形で対象セットを列挙する。
      区切り（：・、・空白）に挟まれた完全一致で判定し、「第1回」と「第12回」の取り違えを防ぐ。 */
   const inTargets = (label, base)=> label.includes(`：${base}、`) || label.includes(`：${base} `) || label.includes(`、${base}、`) || label.includes(`、${base} `);
   /* 語句は書き取りがグループ（上・下）単位の記録になるため、片グループだけでは
@@ -1477,7 +1478,7 @@ async function openHub(set){
    テスト済みになったら、フラグをもう一方の種別へ切り替える（syncNextType）。
    まとめは自動では提案しない（監査#3）：保護者コーナーで手動指定するか、ホームのまとめから自分で選ぶ。
    まとめ（mode="matome"）の記録はテスト済み判定に影響しないため、フラグも切り替わらない。
-   非表示（hide）設定のセットは提案しない（監査#10）。手動指定（nextOverride）は「まとめテスト」のみで、
+   非表示（hide）設定のセットは提案しない（監査#10）。手動指定（nextOverride）は「まとめ回」のみで、
    個別セットの指定は廃止し、残っていても自動（フラグ）へフォールバックする。 */
 /* 種別ごとに「テスト済みの最新ページの次に来る未テストのセット」を返す。
    セット配列は新しい順（id.desc）で読み込まれるため、登録順（ページ順）に並べ替えて走査する。 */
@@ -1555,9 +1556,8 @@ function currentNext(){
   return s ? { ...s, manual: false } : null;
 }
 /* ホームのセット一覧で各タイプの枠に出るセット。「次の小テスト」（フラグ・手動指定のどちらで
-   決まっていても）にそのタイプのセットが指定されていれば、その枠は指定されたセットになり、
-   一覧では次のセットが先頭に来る。まとめ指定のときはタイプごとの次のまま（並びも変えない）。
-   管理画面の「今は表示中」判定もこの枠でそろえる。 */
+   決まっていても）にそのタイプのセットが指定されていれば、その枠は指定されたセットになる。
+   まとめ指定のときはタイプごとの次のまま。管理画面の「今は表示中」判定もこの枠でそろえる。 */
 function listSlotKanji(next){
   if (next && next.type === "kanji") return next.set;
   return nextKanjiForList();
@@ -1568,7 +1568,7 @@ function listSlotGoku(next){
 }
 function nextLabel(n){
   if (!n) return "なし";
-  if (n.type === "matome") return "まとめテスト";
+  if (n.type === "matome") return "まとめ回";
   return n.type === "kanji" ? labelOfSet(n.set) : labelOfGokuSet(n.set);
 }
 function openNext(){
@@ -1584,20 +1584,30 @@ function openMatome(){
   window.scrollTo({ top: 0 });
 }
 /* まとめの対象は初期状態では最新の3回分。まとめ画面で選んだ場合はその選択（最大3回分）を使う。
-   まとめテストを実施済みのセット（mode="matome" の記録に対象として含まれたセット）は、
-   候補リストにも初期選択にも入れない。 */
-function matomeKanjiCandidates(){ return S.sets.filter((s)=>!S.matomeDoneKanjiIds.has(s.id)); }
-function matomeGokuCandidates(){ return S.gokuSets.filter((s)=>!S.matomeDoneGokuIds.has(s.id)); }
+   候補は「テスト済みでない回」だけ。まとめ回で練習・テストをしても候補からは外れず、
+   テスト済み（テストの記録または手動マーク）になった回だけが次回から外れる。 */
+function matomeKanjiCandidates(){ return S.sets.filter((s)=>!S.testedKanjiIds.has(s.id)); }
+function matomeGokuCandidates(){ return S.gokuSets.filter((s)=>!S.testedGokuIds.has(s.id)); }
 function matomeKanjiSets(){
-  if (S.matomeKanjiPick) return matomeKanjiCandidates().filter((s)=>S.matomeKanjiPick.includes(s.id));
-  return matomeKanjiCandidates().slice(0, 3);
+  const cands = matomeKanjiCandidates();
+  if (S.matomeKanjiPick) return cands.filter((s)=>S.matomeKanjiPick.includes(s.id));
+  return cands.slice(0, 3);
 }
 function matomeGokuSets(){
-  if (S.matomeGokuPick) return matomeGokuCandidates().filter((s)=>S.matomeGokuPick.includes(s.id));
-  return matomeGokuCandidates().slice(0, 3);
+  const cands = matomeGokuCandidates();
+  if (S.matomeGokuPick) return cands.filter((s)=>S.matomeGokuPick.includes(s.id));
+  return cands.slice(0, 3);
 }
-function matomeKanjiPickIds(){ return (S.matomeKanjiPick ?? matomeKanjiCandidates().slice(0, 3).map((s)=>s.id)).filter((id)=>!S.matomeDoneKanjiIds.has(id)); }
-function matomeGokuPickIds(){ return (S.matomeGokuPick ?? matomeGokuCandidates().slice(0, 3).map((s)=>s.id)).filter((id)=>!S.matomeDoneGokuIds.has(id)); }
+function matomeKanjiPickIds(){
+  const cands = matomeKanjiCandidates();
+  const candIds = new Set(cands.map((s)=>s.id));
+  return (S.matomeKanjiPick ?? cands.slice(0, 3).map((s)=>s.id)).filter((id)=>candIds.has(id));
+}
+function matomeGokuPickIds(){
+  const cands = matomeGokuCandidates();
+  const candIds = new Set(cands.map((s)=>s.id));
+  return (S.matomeGokuPick ?? cands.slice(0, 3).map((s)=>s.id)).filter((id)=>candIds.has(id));
+}
 async function openMatomeKanji(){
   const targets = matomeKanjiSets();
   if (targets.length === 0) return;
@@ -1627,7 +1637,7 @@ async function openMatomeGoku(){
   if (targets.length === 0) return;
   const catById = new Map(targets.map((s)=>[s.id, s.category]));
   const pseudo = { id: -102, category: "まとめ", title: `語句 ${targets.length}回分`, textbook: "", pages: "", matomeLabels: targets.map((s)=>labelOfGokuSet(s)) };
-  S.goku = { set: pseudo, items: [], screen: { mode: "menu" }, kirby: randomKirbyKey(), loading: true, error: false, matome: true };
+  S.goku = { set: pseudo, items: [], screen: { mode: "menu" }, kirby: randomKirbyKey(), loading: true, error: false, matome: true, matomeSetIds: targets.map((s)=>s.id), activeSetId: null };
   S.view = "goku";
   render();
   try {
@@ -1656,19 +1666,20 @@ function matomeHtml(){
     <div class="stitch stitch-pink rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] px-5 py-5">
       ${starDoodle("-top-3 -left-2 h-9 w-9")}
       ${starDoodle("-right-2 -bottom-3 h-7 w-7", "var(--accent-blue)", "0.7s")}
-      <p class="text-sm font-bold text-[var(--dim)]">漢字3回分＋語句3回分</p>
-      <h2 class="font-display mt-0.5 text-3xl font-bold text-[var(--text)]">まとめテスト</h2>
-      <p class="mt-2 text-sm text-[var(--dim)]">対象：${ks.length ? esc(joinLabels(ks, (s)=>labelOfSet(s))) : "漢字セットなし"}${gs.length ? ` ／ ${esc(joinLabels(gs, (s)=>labelOfGokuSet(s)))}` : ""}</p>
+      <h2 class="font-display mt-0.5 text-3xl font-bold text-[var(--text)]">まとめ回</h2>
     </div>
     ${ks.length ? `<button type="button" data-action="matome-kanji" aria-label="漢字のまとめをはじめる" class="stitch stitch-blue rounded-[var(--radius)] border-2 border-[var(--accent-blue)] bg-[var(--surface)] card-pop px-5 py-4 text-left">
       <span class="font-round text-2xl font-bold text-[var(--accent-blue)]">漢字のまとめ</span>
       <span class="mt-0.5 block text-sm text-[var(--dim)]">${esc(joinLabels(ks, (s)=>s.title))}</span>
-    </button>` : ""}
+    </button>
+    <button type="button" data-action="matome-tested-kanji" aria-label="選択中の漢字の回をテスト済にする" class="font-round w-full rounded-full border-2 border-[var(--accent-green)] bg-[var(--surface)] btn-pop-soft px-5 py-3 text-base font-bold text-[var(--accent-green)]">テスト済にする</button>` : ""}
     ${gs.length ? `<button type="button" data-action="matome-goku" aria-label="語句のまとめをはじめる" class="stitch stitch-green rounded-[var(--radius)] border-2 border-[var(--accent-green)] bg-[var(--surface)] card-pop px-5 py-4 text-left">
       <span class="font-round text-2xl font-bold text-[var(--accent-green)]">語句のまとめ</span>
       <span class="mt-0.5 block text-sm text-[var(--dim)]">${esc(joinLabels(gs, (s)=>s.title))}</span>
-    </button>` : ""}
+    </button>
+    <button type="button" data-action="matome-tested-goku" aria-label="選択中の語句の回をテスト済にする" class="font-round w-full rounded-full border-2 border-[var(--accent-green)] bg-[var(--surface)] btn-pop-soft px-5 py-3 text-base font-bold text-[var(--accent-green)]">テスト済にする</button>` : ""}
     ${ks.length === 0 && gs.length === 0 && S.sets.length === 0 && S.gokuSets.length === 0 ? `<p class="py-6 text-center font-bold text-[var(--dim)]">まだセットがありません</p>` : ""}
+    ${kCands.length === 0 && gCands.length === 0 && (S.sets.length > 0 || S.gokuSets.length > 0) ? `<p class="py-6 text-center font-bold text-[var(--dim)]">テスト済みでないセットがありません</p>` : ""}
     ${kCands.length ? `<section aria-label="漢字の対象をえらぶ">
       <h3 class="font-round text-base font-bold text-[var(--text)]">漢字の対象（3回分まで）</h3>
       <div class="mt-2 flex flex-col gap-2">
@@ -1688,6 +1699,27 @@ function bindMatome(){
   on("matome-back", ()=>goHome());
   on("matome-kanji", ()=>openMatomeKanji());
   on("matome-goku", ()=>openMatomeGoku());
+  /* 選択中の回をまとめてテスト済（手動マーク）にしてホームへ戻る。取り消しは保護者コーナーで。 */
+  on("matome-tested-kanji", async ()=>{
+    const targets = matomeKanjiSets();
+    if (targets.length === 0) return;
+    try {
+      for (const s of targets) S.manualTestedKanji.add(s.id);
+      await saveManualTested();
+      await refreshTestedState();
+    } catch (e) { showError(e.message); render(); return; }
+    goHome();
+  });
+  on("matome-tested-goku", async ()=>{
+    const targets = matomeGokuSets();
+    if (targets.length === 0) return;
+    try {
+      for (const s of targets) S.manualTestedGoku.add(s.id);
+      await saveManualTested();
+      await refreshTestedState();
+    } catch (e) { showError(e.message); render(); return; }
+    goHome();
+  });
   on("matome-pick-kanji", (b)=>{
     const id = Number(b.dataset.id);
     let pick = matomeKanjiPickIds();
@@ -1706,7 +1738,7 @@ function bindMatome(){
   });
 }
 /* ================= バージョン管理（キャッシュ対策） ================= */
-const APP_VERSION = "2026.12.04.28";
+const APP_VERSION = "2026.12.04.29";
 function checkForUpdate(){
   try {
     if (sessionStorage.getItem("kanjiUpdateChecked") === APP_VERSION) return;
@@ -1952,26 +1984,7 @@ function homeHtml(){
   const listGoku = listSlotGoku(next);
 
   let html = `<div class="flex flex-col gap-6">`;
-  if (next){
-    let topLine = "", title = "";
-    if (next.type === "kanji"){ topLine = esc(next.set.textbook); title = esc(next.set.title); }
-    else if (next.type === "goku"){ topLine = `${next.set.textbook ? esc(next.set.textbook) + " ・ " : ""}${esc(next.set.category)}${next.set.pages ? " " + esc(next.set.pages) : ""}`; title = esc(next.set.title); }
-    else { topLine = "漢字3回分＋語句3回分"; title = "まとめテスト"; }
-    html += `<section aria-label="次の小テスト">
-      <button type="button" data-action="open-next" aria-label="次の小テスト（${title}）をはじめる" class="stitch stitch-pink block w-full rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] card-pop px-5 py-5 text-left">
-        ${starDoodle("-top-3 -left-2 h-9 w-9")}
-        ${starDoodle("-right-2 -bottom-3 h-7 w-7", "var(--accent-blue)", "0.7s")}
-        <span class="flex items-start justify-between gap-3">
-          <span class="min-w-0">
-            <span class="font-round block text-sm font-bold text-[var(--accent)]">次の小テスト</span>
-            <span class="mt-1 block text-sm font-bold text-[var(--dim)]">${topLine}</span>
-            <span class="font-display mt-0.5 block text-4xl font-bold text-[var(--text)]">${title}</span>
-          </span>
-          ${randomKirbyHtml(S.homeKirby)}
-        </span>
-      </button>
-    </section>`;
-  } else if (sets.length === 0 && S.gokuSets.length === 0){
+  if (sets.length === 0 && S.gokuSets.length === 0){
     html += `<section class="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 py-8 text-center">
       <div class="mb-3 flex justify-center">${randomKirbyHtml(S.homeKirby)}</div>
       <p class="font-round text-lg font-bold text-[var(--text)]">まだセットがありません</p>
@@ -1983,26 +1996,43 @@ function homeHtml(){
     <div class="mb-2 flex items-center justify-between">
       <h2 class="font-round text-lg font-bold text-[var(--text)]">セット一覧</h2>
     </div>`;
-  /* 一覧に出るのは、漢字の「次」1件と語句の「次」1件だけ（各タイプ最大1件、合計2件まで）。
-     テスト済みのセットは一覧に出さない（まとめテスト・保護者コーナーから扱う）。
-     並びは「次の小テスト」のセットを先頭にする（フラグ・手動指定のどちらで決まっていても追随）。
-     まとめ指定のときは並びを変えない。 */
-  const kanjiCard = listKanji ? `<button type="button" data-action="select-set" data-id="${listKanji.id}" aria-label="${esc(listKanji.title)}をはじめる" class="stitch rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] card-pop px-4 py-4 text-left">
-      <p class="text-xs font-bold text-[var(--dim)]">${esc(listKanji.textbook)}</p>
-      <h3 class="font-display mt-0.5 text-2xl font-bold text-[var(--text)]">${esc(listKanji.title)}</h3>
-    </button>` : "";
-  const gokuCard = listGoku ? `<button type="button" data-action="select-goku" data-id="${listGoku.id}" aria-label="${esc(listGoku.title)}をはじめる" class="stitch rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] card-pop px-4 py-4 text-left">
-      <p class="text-xs font-bold text-[var(--dim)]">${listGoku.textbook ? esc(listGoku.textbook) + " ・ " : ""}${esc(listGoku.category)}${listGoku.pages ? " " + esc(listGoku.pages) : ""}</p>
-      <h3 class="font-display mt-0.5 text-2xl font-bold text-[var(--text)]">${esc(listGoku.title)}</h3>
-    </button>` : "";
-  const orderedCards = next && next.type === "goku" ? gokuCard + kanjiCard : kanjiCard + gokuCard;
-  html += `<div class="flex flex-col gap-3">${orderedCards}</div></section>
-  <section aria-label="まとめテスト">
-    <button type="button" data-action="open-matome" aria-label="まとめテストをひらく" class="stitch stitch-pink w-full rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] card-pop px-5 py-4 text-left">
-      <span class="font-round text-xl font-bold text-[var(--accent)]">まとめテスト</span>
-      <span class="mt-0.5 block text-sm text-[var(--dim)]">漢字3回分＋語句3回分をまとめて練習・テストできます</span>
-    </button>
-  </section>`;
+  /* 一覧は固定並び：漢字の次のセット → 語句の次のセット → まとめ回。
+     「次の小テスト」（フラグ／手動指定）に当たる行だけ、太い枠＋カービィ＋「次の小テスト」の
+     装飾を付ける（まとめ指定のときはまとめ回の行が装飾される）。装飾された行のタップ動作は
+     従来の次の小テストカードと同じで、そのまま中身に入る。 */
+  const setCard = (action, set, topLine, decorated)=>{
+    const inner = `<p class="text-xs font-bold text-[var(--dim)]">${topLine}</p>
+      <h3 class="font-display mt-0.5 text-2xl font-bold text-[var(--text)]">${esc(set.title)}</h3>`;
+    if (!decorated) return `<button type="button" data-action="${action}" data-id="${set.id}" aria-label="${esc(set.title)}をはじめる" class="stitch rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] card-pop px-4 py-4 text-left">${inner}</button>`;
+    return `<button type="button" data-action="${action}" data-id="${set.id}" aria-label="${esc(set.title)}をはじめる" class="stitch stitch-pink block w-full rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] card-pop px-5 py-4 text-left">
+      ${starDoodle("-top-3 -left-2 h-9 w-9")}
+      ${starDoodle("-right-2 -bottom-3 h-7 w-7", "var(--accent-blue)", "0.7s")}
+      <span class="flex items-start justify-between gap-3">
+        <span class="min-w-0">
+          <span class="font-round block text-sm font-bold text-[var(--accent)]">次の小テスト</span>
+          ${inner}
+        </span>
+        ${randomKirbyHtml(S.homeKirby)}
+      </span>
+    </button>`;
+  };
+  const kanjiCard = listKanji ? setCard("select-set", listKanji, esc(listKanji.textbook), !!next && next.type === "kanji") : "";
+  const gokuCard = listGoku ? setCard("select-goku", listGoku, `${listGoku.textbook ? esc(listGoku.textbook) + " ・ " : ""}${esc(listGoku.category)}${listGoku.pages ? " " + esc(listGoku.pages) : ""}`, !!next && next.type === "goku") : "";
+  const matomeDecorated = !!next && next.type === "matome";
+  const matomeCard = matomeDecorated
+    ? `<button type="button" data-action="open-matome" aria-label="まとめ回をひらく" class="stitch stitch-pink block w-full rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] card-pop px-5 py-4 text-left">
+      ${starDoodle("-top-3 -left-2 h-9 w-9")}
+      ${starDoodle("-right-2 -bottom-3 h-7 w-7", "var(--accent-blue)", "0.7s")}
+      <span class="flex items-start justify-between gap-3">
+        <span class="min-w-0">
+          <span class="font-round block text-sm font-bold text-[var(--accent)]">次の小テスト</span>
+          <span class="font-round mt-0.5 block text-2xl font-bold text-[var(--text)]">まとめ回</span>
+        </span>
+        ${randomKirbyHtml(S.homeKirby)}
+      </span>
+    </button>`
+    : `<button type="button" data-action="open-matome" aria-label="まとめ回をひらく" class="stitch w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] card-pop px-4 py-4 text-left"><span class="font-round text-xl font-bold text-[var(--text)]">まとめ回</span></button>`;
+  html += `<div class="flex flex-col gap-3">${kanjiCard}${gokuCard}${matomeCard}</div></section>`;
 
   /* まちがいの復習の入口は保護者コーナーの中だけ（ホーム＝子ども画面には出さない）。 */
 
@@ -2050,8 +2080,8 @@ function homeHtml(){
       </section>
       <section aria-label="次の小テストの指定">
         <h3 class="font-round text-lg font-bold text-[var(--text)]">次の小テストの指定</h3>
-        <p class="mt-1 text-sm text-[var(--dim)]">ホームのいちばん上に表示中：${esc(nextLabel(next))}${next ? (next.manual ? "（手動で指定）" : "（自動の提案）") : ""}</p>
-        <p class="text-sm text-[var(--dim)]">順番が変わったときは、上のフラグ（次は漢字／次は語句）で切り替えます。次にまとめテストを表示することもできます。</p>
+        <p class="mt-1 text-sm text-[var(--dim)]">次の小テストに指定中：${esc(nextLabel(next))}${next ? (next.manual ? "（手動で指定）" : "（自動の提案）") : ""}</p>
+        <p class="text-sm text-[var(--dim)]">順番が変わったときは、上のフラグ（次は漢字／次は語句）で切り替えます。</p>
         <p class="mt-2 text-sm text-[var(--dim)]">自動の順番（フラグ）：今は<strong>${S.nextType === "goku" ? "語句" : "漢字"}</strong>の番です。その種別の小テストが終わると、自動でもう一方に切り替わります。</p>
         <div class="mt-2 flex gap-2">
           <button type="button" data-action="next-type-kanji" aria-pressed="${S.nextType === "kanji"}" class="font-round rounded-full px-4 py-2 text-sm font-bold ${S.nextType === "kanji" ? "bg-[var(--accent-blue)] text-white" : "border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"}">次は漢字</button>
@@ -2059,7 +2089,7 @@ function homeHtml(){
         </div>
         <div class="mt-2 flex flex-col gap-2">
           ${(()=>{ const active = !next?.manual; return `<button type="button" data-action="next-auto" aria-pressed="${active}" class="font-round rounded-full px-4 py-2 text-sm font-bold ${active ? "bg-[var(--accent-blue)] text-white" : "border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"}">自動（提案どおり）</button>`; })()}
-          ${(()=>{ const active = S.nextOverride?.type === "matome"; return `<button type="button" data-action="next-matome" aria-pressed="${active}" class="font-round rounded-full px-4 py-2 text-sm font-bold ${active ? "bg-[var(--accent-blue)] text-white" : "border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"}">まとめテスト</button>`; })()}
+          ${(()=>{ const active = S.nextOverride?.type === "matome"; return `<button type="button" data-action="next-matome" aria-pressed="${active}" class="font-round rounded-full px-4 py-2 text-sm font-bold ${active ? "bg-[var(--accent-blue)] text-white" : "border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"}">まとめ回</button>`; })()}
         </div>
       </section>`;
     {
@@ -2095,7 +2125,7 @@ function homeHtml(){
         <ul class="mt-2 flex flex-col gap-2">${S.results.map((r)=>`<li class="flex items-center justify-between rounded-lg border border-[var(--border)] bg-[var(--bg)] px-4 py-2.5">
           <span class="min-w-0">
             <span class="block truncate text-sm font-bold text-[var(--text)]">${esc(r.label)}</span>
-            <span class="text-xs text-[var(--dim)]">${new Date(r.createdAt).toLocaleDateString("ja-JP")} ${r.mode === "test" ? "書き取り" : r.mode === "matome" ? "まとめテスト" : r.mode === "review" ? "まちがい直し" : "練習"}</span>
+            <span class="text-xs text-[var(--dim)]">${new Date(r.createdAt).toLocaleDateString("ja-JP")} ${r.mode === "test" ? "書き取り" : r.mode === "matome" ? "まとめ回" : r.mode === "review" ? "まちがい直し" : "練習"}</span>
           </span>
           <span class="font-display shrink-0 text-xl font-bold text-[var(--text)]">${r.score !== null ? `${r.score}<span class="text-xs"> 点</span>` : `${r.correct}<span class="text-xs"> / ${r.total} 問</span>`}</span>
         </li>`).join("")}</ul>
@@ -2161,7 +2191,7 @@ function manageHtml(){
       <button type="button" data-action="manage-back" aria-label="もどる" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-1.5 text-sm font-bold text-[var(--text)]">← もどる</button>
     </div>
     <h2 class="font-display text-3xl font-bold text-[var(--text)]">セット管理</h2>
-    <p class="text-sm leading-relaxed text-[var(--dim)]">「子どもの一覧」は、子どもの画面のセット一覧に出すかどうかです。子どもの一覧に出るのは、漢字・語句それぞれ「次の1件」だけです。「自動」はその既定の動き、「非表示」は子どもの一覧と「次の小テスト」の提案に出しません。非表示のセットも、まとめテストの対象には選べます。</p>
+    <p class="text-sm leading-relaxed text-[var(--dim)]">「子どもの一覧」は、子どもの画面のセット一覧に出すかどうかです。子どもの一覧に出るのは、漢字・語句それぞれ「次の1件」だけです。「自動」はその既定の動き、「非表示」は子どもの一覧と「次の小テスト」の提案に出しません。非表示のセットも、まとめ回の対象には選べます。</p>
     <div class="flex flex-col gap-5">
       <section aria-label="セットの登録と管理">
         <h3 class="font-round text-lg font-bold text-[var(--text)]">セットの登録・管理</h3>
@@ -2560,8 +2590,15 @@ function initReading(data){
     word: data.words.find((x)=>x.word === item.target),
     choices: buildReadingChoices(item, data),
   }));
+  /* まとめ回では、回を混ぜて出さず、先に回を選ぶ（対象が2回分以上あるときだけ） */
+  let matomeSets = null;
+  if (S.matomeKanji){
+    const seen = new Map();
+    for (const q of allQuestions){ const sid = q.item.setId; if (sid != null && !seen.has(sid)) seen.set(sid, kanjiSetLabelById(sid) ?? ""); }
+    if (seen.size > 1) matomeSets = [...seen.entries()].map(([id, label])=>({ id, label }));
+  }
   return {
-    mode: "reading", ranges, allQuestions,
+    mode: "reading", ranges, allQuestions, matomeSets, pickedSetId: null,
     pickedRange: null, sessionTotal: allQuestions.length,
     roundQuestions: allQuestions, firstRoundQuestions: allQuestions, round: 1, phase: "quiz", idx: 0, picked: null,
     firstRoundCorrect: 0, roundWrongs: [], wrongs: [], recorded: false, timer: null,
@@ -2574,6 +2611,14 @@ function readingQuizHtml(){
     return `<div class="py-10 text-center">
       <p class="font-round text-lg font-bold">読みの問題が登録されていません</p>
       <div class="mt-4">${exitBtn}</div>
+    </div>`;
+  }
+  if (sc.matomeSets && sc.pickedSetId === null){
+    return `<div class="flex flex-col gap-4">
+      <div class="flex items-center justify-between">${exitBtn}</div>
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        ${sc.matomeSets.map((s)=>`<button type="button" data-action="rq-setpick" data-id="${s.id}" aria-label="${esc(s.label)}をえらぶ" class="font-round stitch stitch-blue rounded-[var(--radius)] border-2 border-[var(--border)] bg-[var(--surface)] card-pop px-4 py-5 text-left"><span class="text-xl font-bold text-[var(--text)]">${esc(s.label)}</span></button>`).join("")}
+      </div>
     </div>`;
   }
   if (sc.ranges.length > 1 && sc.pickedRange === null){
@@ -2637,11 +2682,11 @@ function gokuSetLabelById(id){
   return s ? labelOfGokuSet(s) : null;
 }
 /* まとめ実施時の記録ラベル。対象セットを全列挙せず、実際に実施した回の分だけを
-   その1回分のラベルで記録する（まとめ済みの判定はこのラベルで回ごとに効く）。 */
-function matomeKanjiLabelFor(setLabel, kind){ return `まとめテスト 漢字：${setLabel} ${kind}`; }
-function matomeGokuLabelFor(setLabel, kind){ return `まとめテスト 語句：${setLabel} ${kind}`; }
+   その1回分のラベルで記録する（まちがいを元の回に帰属させるため）。まとめ回の記録はテスト済み判定・候補に影響しない。 */
+function matomeKanjiLabelFor(setLabel, kind){ return `まとめ回 漢字：${setLabel} ${kind}`; }
+function matomeGokuLabelFor(setLabel, kind){ return `まとめ回 語句：${setLabel} ${kind}`; }
 /* 読みクイズの記録。1ラウンド目の問題を元の回（セット）ごとに分けて記録する。
-   まとめでは、実際に実施した回だけがまとめ済みになるよう、回ごとに別レコードにする。 */
+   まとめ回でも、まちがいの帰属のため回ごとに別レコードにする。 */
 function recordReadingResults(questions){
   const sc = S.screen;
   const groups = new Map();
@@ -2788,7 +2833,7 @@ function writingFinish(){
   if (!sc.recorded && range && sc.queue.length > 0){
     sc.recorded = true;
     /* 範囲内の問題を元の回（セット）ごとに分けて記録する。
-       まとめでは、実際に実施した回だけがまとめ済みになるよう、回ごとに別レコードにする。
+       まとめ回でも、まちがいの帰属のため回ごとに別レコードにする。
        まちがいは元の回に帰属させる。 */
     const groups = new Map();
     for (const dp of sc.queue){
@@ -2939,6 +2984,16 @@ function bindHub(){
       if (sc.timer) clearTimeout(sc.timer);
       recordReadingPartial();
       hubToMenu();
+    });
+    on("rq-setpick", (b)=>{
+      const id = Number(b.dataset.id);
+      const data = S.hubData;
+      if (!data) return;
+      /* 選んだ回の問題だけで読みクイズを作り直す（その回の中の範囲えらびは従来どおり） */
+      const ns = initReading({ kanji: data.kanji, words: data.words, practice: data.practice.filter((p)=>p.setId === id) });
+      ns.pickedSetId = id;
+      S.screen = ns;
+      render();
     });
     on("rq-range", (b)=>{
       const i = Number(b.dataset.index);
@@ -3095,7 +3150,7 @@ async function openGokuHub(set){
 function gokuToMenu(){
   const g = S.goku;
   if (g?.screen?.timer) clearTimeout(g.screen.timer);
-  if (g) g.screen = { mode: "menu" };
+  if (g){ g.screen = { mode: "menu" }; g.activeSetId = null; }
   S.bigDrill = null;
   render();
   refreshHomeData().catch(()=>{});
@@ -3116,6 +3171,7 @@ function gokuHubHtml(){
   const sc = g.screen;
   if (!sc) return "";
   if (sc.mode === "copy") return gokuCopyHtml();
+  if (sc.mode === "pickSet") return gokuPickSetHtml();
   if (sc.mode === "quiz") return gokuQuizHtml();
   if (sc.mode === "fill") return gokuFillHtml();
   if (sc.mode === "test") return gokuTestHtml();
@@ -3238,6 +3294,20 @@ function gokuCopyHtml(){
     </div>
   </div>`;
 }
+/* ---------- 語句：まとめ回の回えらび（意味クイズ・穴埋めの前） ---------- */
+function gokuPickSetHtml(){
+  const g = S.goku;
+  const sc = g.screen;
+  const isFill = sc.pendingMode === "fill";
+  const exitBtn = exitButtonHtml(isFill ? "writing" : "sword");
+  const sets = (g.matomeSetIds || []).map((id)=>S.gokuSets.find((s)=>s.id === id)).filter(Boolean);
+  return `<div class="flex flex-col gap-4">
+    <div class="flex items-center justify-between">${exitBtn}</div>
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      ${sets.map((s)=>`<button type="button" data-action="goku-pick-set" data-id="${s.id}" aria-label="${esc(labelOfGokuSet(s))}をえらぶ" class="font-round stitch ${isFill ? "stitch-green" : "stitch-blue"} rounded-[var(--radius)] border-2 border-[var(--border)] bg-[var(--surface)] card-pop px-4 py-5 text-left"><span class="text-xl font-bold text-[var(--text)]">${esc(labelOfGokuSet(s))}</span></button>`).join("")}
+    </div>
+  </div>`;
+}
 /* ---------- 語句：意味クイズ ---------- */
 function buildGokuChoices(item, items){
   const correct = item.meaning;
@@ -3247,7 +3317,9 @@ function buildGokuChoices(item, items){
 }
 function initGokuQuiz(){
   const g = S.goku;
-  const allQuestions = g.items.map((item, i)=>({ item, no: i + 1, choices: buildGokuChoices(item, g.items) }));
+  /* まとめ回では、先に選んだ回の語句だけを出す（回を混ぜない） */
+  const src = (g.matome && g.activeSetId != null) ? g.items.filter((it)=>it.setId === g.activeSetId) : g.items;
+  const allQuestions = src.map((item, i)=>({ item, no: i + 1, choices: buildGokuChoices(item, src) }));
   g.screen = {
     mode: "quiz", allQuestions, roundQuestions: allQuestions, firstRoundQuestions: allQuestions, round: 1, phase: "quiz", idx: 0, picked: null,
     firstRoundCorrect: 0, roundWrongs: [], wrongs: [], recorded: false, timer: null, sessionTotal: allQuestions.length,
@@ -3307,7 +3379,7 @@ function gqAdvance(){
   }
 }
 /* 意味クイズの記録。1ラウンド目の問題を元の回（セット）ごとに分けて記録する。
-   まとめでは、実際に実施した回だけがまとめ済みになるよう、回ごとに別レコードにする。
+   まとめ回でも、まちがいの帰属のため回ごとに別レコードにする。
    まちがいは元の回に帰属させる。 */
 function recordGokuQuizResults(questions){
   const g = S.goku;
@@ -3374,9 +3446,11 @@ function gokuBlankInfo(item, partial){
 function initGokuFill(){
   const g = S.goku;
   const partialFor = (item)=> item.category ? item.category === "三字熟語" : !!(g.set && g.set.category === "三字熟語");
+  /* まとめ回では、先に選んだ回の語句だけを出す（回を混ぜない） */
+  const idxs = g.items.map((_, i)=>i).filter((i)=>!(g.matome && g.activeSetId != null) || g.items[i].setId === g.activeSetId);
   g.screen = {
     mode: "fill", phase: "solve", blanks: g.items.map((item)=>gokuBlankInfo(item, partialFor(item))),
-    order: shuffle(g.items.map((_, i)=>i)),
+    order: shuffle(idxs),
     checked: new Set(), shownMeanings: new Set(), peeked: new Set(),
     doneCorrect: 0, recorded: false,
   };
@@ -3458,7 +3532,7 @@ function gokuFillFinish(){
   if (!sc.recorded && total > 0){
     sc.recorded = true;
     /* 出題した問題を元の回（セット）ごとに分けて記録する。
-       まとめでは、実際に実施した回だけがまとめ済みになる。まちがいは元の回に帰属させる。 */
+       まとめ回でも、まちがいは元の回に帰属させる。 */
     const groups = new Map();
     for (const i of order){
       const item = g.items[i];
@@ -3586,7 +3660,7 @@ function gokuTestFinish(){
     sc.recorded = true;
     const partLabel = part && part.label ? ` ${part.label}` : "";
     /* パート内の問題を元の回（セット）ごとに分けて記録する。
-       まとめでは、実際に実施した回だけがまとめ済みになる。まちがいは元の回に帰属させる。 */
+       まとめ回でも、まちがいは元の回に帰属させる。 */
     const groups = new Map();
     for (const gi of sc.queue){
       const item = g.items[gi];
@@ -3871,9 +3945,21 @@ function bindGokuHub(){
     on("goku-mode", (b)=>{
       const mode = b.dataset.mode;
       if (mode === "copy") initGokuCopy();
-      else if (mode === "quiz") initGokuQuiz();
-      else if (mode === "fill") initGokuFill();
+      else if (mode === "quiz" || mode === "fill"){
+        /* まとめ回では、意味クイズ・穴埋めは先に回を選んでから（回を混ぜて出さない） */
+        if (g.matome && (g.matomeSetIds || []).length > 1){ g.screen = { mode: "pickSet", pendingMode: mode }; render(); }
+        else if (mode === "quiz") initGokuQuiz();
+        else initGokuFill();
+      }
       else if (mode === "test") initGokuTest();
+    });
+    return;
+  }
+  if (sc.mode === "pickSet"){
+    on("exit", ()=>gokuToMenu());
+    on("goku-pick-set", (b)=>{
+      g.activeSetId = Number(b.dataset.id);
+      if (sc.pendingMode === "fill") initGokuFill(); else initGokuQuiz();
     });
     return;
   }
