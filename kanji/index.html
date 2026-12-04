@@ -1691,7 +1691,7 @@ function bindMatome(){
   });
 }
 /* ================= バージョン管理（キャッシュ対策） ================= */
-const APP_VERSION = "2026.12.04.26";
+const APP_VERSION = "2026.12.04.27";
 function checkForUpdate(){
   try {
     if (sessionStorage.getItem("kanjiUpdateChecked") === APP_VERSION) return;
@@ -1762,9 +1762,8 @@ function groupMistakes(items){
    回の画面では、その回の復習開始と、その回の記録（種別で絞り、直し済み表示つき）ができる。 */
 const REVIEW_PICK_TITLES = { reading: "読みの復習", writing: "書きの復習", meaning: "意味の復習", fill: "穴埋めの復習", test: "書き取りの復習" };
 function openReviewPick(target, kind){
-  const src = target === "kanji" ? S.mistakes : S.gokuMistakes;
-  const groups = groupMistakes(src.filter((m)=>m.kind === kind && m.status !== "done"));
-  if (groups.length === 0) return;
+  /* まちがいが0件でも回えらび画面は開き、そこで「まだありません」と表示する
+     （ボタンは常時表示のため、押して無反応にならないようにする）。 */
   S.reviewPick = { target, kind };
   S.view = "reviewPick";
   render();
@@ -1799,12 +1798,12 @@ function reviewPickHtml(){
       <button type="button" data-action="pick-back" aria-label="もどる" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-1.5 text-sm font-bold text-[var(--text)]">← もどる</button>
     </div>
     <h2 class="font-display text-3xl font-bold text-[var(--text)]">${esc(REVIEW_PICK_TITLES[p.kind] || "復習")}</h2>
-    <p class="font-round text-base font-bold text-[var(--dim)]">どの回を復習しますか？</p>
+    ${groups.length > 0 ? `<p class="font-round text-base font-bold text-[var(--dim)]">どの回を復習しますか？</p>
     <div class="flex flex-col gap-3">
       ${groups.map((g)=>`<button type="button" data-action="pick-set" data-label="${esc(g.label)}" aria-label="${esc(g.label)}を復習する" class="stitch rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] card-pop px-5 py-4 text-left">
         <span class="font-round text-xl font-bold text-[var(--text)]">${esc(g.label)}</span>
       </button>`).join("")}
-    </div>
+    </div>` : `<p class="font-round text-base font-bold text-[var(--dim)]">${p.target === "goku" ? "まだ直していない語句はありません。" : "まだ直していない問題はありません。"}</p>`}
   </div>`;
 }
 function bindReviewPick(){
@@ -2004,35 +2003,37 @@ function homeHtml(){
           ${(()=>{ const active = S.nextOverride?.type === "matome"; return `<button type="button" data-action="next-matome" aria-pressed="${active}" class="font-round rounded-full px-4 py-2 text-sm font-bold ${active ? "bg-[var(--accent-blue)] text-white" : "border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"}">まとめテスト</button>`; })()}
         </div>
       </section>`;
-    if (allMistakes.length > 0){
+    {
       const openMistakes = allMistakes.filter((m)=>m.status !== "done");
       const doneMistakes = allMistakes.filter((m)=>m.status === "done");
       const readingAll = openMistakes.filter((m)=>m.kind === "reading");
       const writingAll = openMistakes.filter((m)=>m.kind === "writing");
-      /* 表面には復習ボタンだけを置く。記録の一覧は、ボタンを押して回を選んだ先の
-         「回の画面」の中で見る（直し済みの表示もそちら）。 */
+      /* 表面には復習ボタンだけを置く。ボタンはまちがいが0件でも常時表示する
+         （押すと回えらび画面で「まだありません」と出る）。記録の一覧は、ボタンを
+         押して回を選んだ先の「回の画面」の中で見る（直し済みの表示もそちら）。 */
       html += `<section aria-label="まちがえた問題の記録">
         <h3 class="font-round text-lg font-bold text-[var(--text)]">まちがえた問題の記録（${openMistakes.length}件）${doneMistakes.length > 0 ? `<span class="ml-2 text-sm font-bold text-[var(--dim)]">直し済み ${doneMistakes.length} 件</span>` : ""}</h3>
         <div class="mt-3 flex flex-col gap-2">
-          ${readingAll.length > 0 ? `<button type="button" data-action="open-review-reading" aria-label="読みの復習をはじめる" class="font-round w-full rounded-full bg-[var(--accent-blue)] btn-pop px-5 py-3 text-base font-bold text-white">読みの復習をする（${readingAll.length}件・2択）</button>` : ""}
-          ${writingAll.length > 0 ? `<button type="button" data-action="open-review-writing" aria-label="書きの復習をはじめる" class="font-round w-full rounded-full bg-[var(--accent)] btn-pop px-5 py-3 text-base font-bold text-white">書きの復習をする（${writingAll.length}件・紙に書く）</button>` : ""}
+          <button type="button" data-action="open-review-reading" aria-label="読みの復習をはじめる" class="font-round w-full rounded-full bg-[var(--accent-blue)] btn-pop px-5 py-3 text-base font-bold text-white">読みの復習をする${readingAll.length > 0 ? `（${readingAll.length}件・2択）` : ""}</button>
+          <button type="button" data-action="open-review-writing" aria-label="書きの復習をはじめる" class="font-round w-full rounded-full bg-[var(--accent)] btn-pop px-5 py-3 text-base font-bold text-white">書きの復習をする${writingAll.length > 0 ? `（${writingAll.length}件・紙に書く）` : ""}</button>
         </div>
         ${openMistakes.length === 0 ? `<p class="mt-3 text-sm text-[var(--dim)]">まだ直していない問題はありません。</p>` : ""}
       </section>`;
     }
-    if (S.gokuMistakes.length > 0){
+    {
       const gOpen = S.gokuMistakes.filter((m)=>m.status !== "done");
       const gDone = S.gokuMistakes.filter((m)=>m.status === "done");
       const gMeaningAll = gOpen.filter((m)=>m.kind === "meaning");
       const gFillAll = gOpen.filter((m)=>m.kind === "fill");
       const gTestAll = gOpen.filter((m)=>m.kind === "test");
-      /* 漢字の記録と同じく、表面には復習ボタンだけ。記録は回を選んだ先の画面で見る。 */
+      /* 漢字の記録と同じく、表面には復習ボタンだけ。ボタンはまちがいが0件でも
+         常時表示する。記録は回を選んだ先の画面で見る。 */
       html += `<section aria-label="語句のまちがい記録">
         <h3 class="font-round text-lg font-bold text-[var(--text)]">語句のまちがい記録（${gOpen.length}件）${gDone.length > 0 ? `<span class="ml-2 text-sm font-bold text-[var(--dim)]">直し済み ${gDone.length} 件</span>` : ""}</h3>
         <div class="mt-3 flex flex-col gap-2">
-          ${gMeaningAll.length > 0 ? `<button type="button" data-action="open-goku-review-meaning" aria-label="意味の復習をはじめる" class="font-round w-full rounded-full bg-[var(--accent-blue)] btn-pop px-5 py-3 text-base font-bold text-white">意味の復習をする（${gMeaningAll.length}件・2択）</button>` : ""}
-          ${gFillAll.length > 0 ? `<button type="button" data-action="open-goku-review-fill" aria-label="穴埋めの復習をはじめる" class="font-round w-full rounded-full bg-[var(--accent)] btn-pop px-5 py-3 text-base font-bold text-white">穴埋めの復習をする（${gFillAll.length}件・紙に書く）</button>` : ""}
-          ${gTestAll.length > 0 ? `<button type="button" data-action="open-goku-review-test" aria-label="書き取りの復習をはじめる" class="font-round w-full rounded-full bg-[var(--accent)] btn-pop px-5 py-3 text-base font-bold text-white">書き取りの復習をする（${gTestAll.length}件・紙に書く）</button>` : ""}
+          <button type="button" data-action="open-goku-review-meaning" aria-label="意味の復習をはじめる" class="font-round w-full rounded-full bg-[var(--accent-blue)] btn-pop px-5 py-3 text-base font-bold text-white">意味の復習をする${gMeaningAll.length > 0 ? `（${gMeaningAll.length}件・2択）` : ""}</button>
+          <button type="button" data-action="open-goku-review-fill" aria-label="穴埋めの復習をはじめる" class="font-round w-full rounded-full bg-[var(--accent)] btn-pop px-5 py-3 text-base font-bold text-white">穴埋めの復習をする${gFillAll.length > 0 ? `（${gFillAll.length}件・紙に書く）` : ""}</button>
+          <button type="button" data-action="open-goku-review-test" aria-label="書き取りの復習をはじめる" class="font-round w-full rounded-full bg-[var(--accent)] btn-pop px-5 py-3 text-base font-bold text-white">書き取りの復習をする${gTestAll.length > 0 ? `（${gTestAll.length}件・紙に書く）` : ""}</button>
         </div>
         ${gOpen.length === 0 ? `<p class="mt-3 text-sm text-[var(--dim)]">まだ直していない語句はありません。</p>` : ""}
       </section>`;
