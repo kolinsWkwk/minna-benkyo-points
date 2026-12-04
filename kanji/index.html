@@ -1814,7 +1814,7 @@ function bindMatome(){
   });
 }
 /* ================= バージョン管理（キャッシュ対策） ================= */
-const APP_VERSION = "2026.12.04.32";
+const APP_VERSION = "2026.12.04.33";
 function checkForUpdate(){
   try {
     if (sessionStorage.getItem("kanjiUpdateChecked") === APP_VERSION) return;
@@ -4987,7 +4987,9 @@ function bindRegister(){
    縦書き・右から左。右端に角丸の縦バナー（中にはセット名を縦書き）。
    問題は2ブロック構成で、各ブロックの直下に解答枠の列。
    各問題は 半角の番号 (1) を横書きのまま-90度回転＋文（対象部分に傍線）。□と指示文は入れない。
-   漢字と語句は別々の用紙。解答は最終ページに番号順の一覧。 */
+   漢字と語句は別々の用紙。漢字は 読み1ページ＋書き取り2ページ（48問）の合計3ページ構成で、
+   印刷画面でページごとに選んで印刷できる。解答ありのときは、選択したページの
+   答え記入済みシートと、選択ページ分だけの解答一覧（最終ページ）が付く。 */
 /* 番号は写真どおり半角の (1) 形式。問題番号は横書きのまま90度回転させて縦の列に入れる
    （.pp-num の transform）。解答枠の番号と解答一覧の番号は横書きのまま。 */
 function printParenNum(n){ return `(${n})`; }
@@ -5051,7 +5053,9 @@ function buildGokuPrint(){
 }
 /* セクションごとに番号を付け、ブロック→ページ（2ブロック）へ割る。
    ブロック分けは均等割り（例: 24問なら12問+12問。写真の11+13のような分け方にしない）。
-   1ブロックの上限は漢字12問・語句8問。セクションが変わるときは必ず新しいページから始める。 */
+   1ブロックの上限は漢字12問・語句8問。セクションが変わるときは必ず新しいページから始める。
+   漢字は 読み=1ページ・書き取り=2ページ（48問）の合計3ページ構成になる。
+   各ページには印刷画面で個別に選べるよう、セクション名のラベルを付ける。 */
 function paginatePrint(pd){
   const pages = [];
   for (const sec of pd.sections){
@@ -5067,7 +5071,14 @@ function paginatePrint(pd){
       blocks.push({ section: sec, sectionStart: b === 0, questions: numbered.slice(idx, idx + size) });
       idx += size;
     }
-    for (let i = 0; i < blocks.length; i += 2) pages.push(blocks.slice(i, i + 2));
+    const secPageCount = Math.ceil(blocks.length / 2);
+    for (let i = 0; i < blocks.length; i += 2){
+      pages.push({
+        blocks: blocks.slice(i, i + 2),
+        secKey: sec.key, secTitle: sec.title,
+        label: secPageCount > 1 ? `${sec.title} ${i / 2 + 1}` : sec.title,
+      });
+    }
   }
   return pages;
 }
@@ -5085,18 +5096,25 @@ function printBlockHtml(block, filled){
   const boxes = block.questions.map((q)=>`<div class="pp-ans"><span class="pp-ans-num">${printParenNum(q.no)}</span>${filled ? `<span class="pp-ans-fill">${printPunctHtml(esc(q.answer))}</span>` : ""}</div>`).join("");
   return `<div class="pp-block${block.sectionStart ? " has-head" : ""}"><div class="pp-qrow">${head}${cols}</div><div class="pp-arow">${boxes}</div></div>`;
 }
-function printAnswersHtml(pd, pageNo){
-  const secs = pd.sections.map((sec)=>{
-    const items = sec.questions.map((q, i)=>`<span class="pp-ans-item">${printParenNum(i + 1)} ${esc(q.answer)}</span>`).join("");
-    return `<h3 class="pp-ans-sec">${esc(sec.title)}</h3><div class="pp-ans-list">${items}</div>`;
+/* 解答一覧：選択したページに含まれる問題だけを、セクションごとに番号順に並べる */
+function printAnswersHtml(title, secGroups, pageNo){
+  const secs = secGroups.map((g)=>{
+    const items = g.questions.map((q)=>`<span class="pp-ans-item">${printParenNum(q.no)} ${esc(q.answer)}</span>`).join("");
+    return `<h3 class="pp-ans-sec">${esc(g.title)}</h3><div class="pp-ans-list">${items}</div>`;
   }).join("");
-  return `<section class="print-page"><h2 class="pp-ans-head">解答</h2><p class="pp-ans-set">${esc(pd.title)}</p>${secs}<span class="pp-pageno">${pageNo}</span></section>`;
+  return `<section class="print-page"><h2 class="pp-ans-head">解答</h2><p class="pp-ans-set">${esc(title)}</p>${secs}<span class="pp-pageno">${pageNo}</span></section>`;
 }
 function printHtml(){
   const pd = S.print;
   if (!pd) return `<p class="py-10 text-center font-bold text-[var(--dim)]">印刷データがありません</p>`;
   const pages = paginatePrint(pd);
+  /* ページごとの選択状態（初期状態は全ページ選択） */
+  if (!Array.isArray(pd.selectedPages) || pd.selectedPages.length !== pages.length){
+    pd.selectedPages = pages.map(()=>true);
+  }
   const withAns = pd.showAnswers !== false;
+  const selIdx = pages.map((p, i)=>i).filter((i)=>pd.selectedPages[i]);
+  const pageChecks = pages.map((p, i)=>`<label class="font-round flex items-center gap-1.5 text-sm font-bold text-[var(--text)]"><input type="checkbox" data-action="print-page-toggle" data-page="${i}" ${pd.selectedPages[i] ? "checked" : ""} class="h-5 w-5 accent-[#e56b8c]">${esc(p.label)}</label>`).join("");
   let html = `<div class="flex flex-col gap-4">
     <div class="print-head flex items-center justify-between gap-3">
       <button type="button" data-action="print-back" aria-label="もどる" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-1.5 text-sm font-bold text-[var(--text)]">← もどる</button>
@@ -5104,18 +5122,31 @@ function printHtml(){
       <label class="font-round flex items-center gap-1.5 text-sm font-bold text-[var(--text)]"><input type="checkbox" data-action="print-ans-toggle" ${withAns ? "checked" : ""} class="h-5 w-5 accent-[#e56b8c]">解答も印刷する</label>
       <button type="button" data-action="print-do" aria-label="印刷する" class="font-round rounded-full bg-[var(--accent)] btn-pop px-6 py-2 text-base font-bold text-white">印刷する</button>
     </div>
+    <div class="print-head flex flex-wrap items-center gap-x-4 gap-y-2">
+      <span class="font-round text-sm font-bold text-[var(--text)]">印刷するページ</span>
+      ${pageChecks}
+    </div>
     <div class="print-pages" style="--pp-colw:${pd.type === "goku" ? 20 : 14.4}">`;
   let pageNo = 0;
-  pages.forEach((page)=>{
+  selIdx.forEach((i)=>{
     pageNo += 1;
-    html += `<section class="print-page">${page.map((b)=>printBlockHtml(b, false)).join("")}<span class="pp-pageno">${pageNo}</span></section>`;
+    html += `<section class="print-page">${pages[i].blocks.map((b)=>printBlockHtml(b, false)).join("")}<span class="pp-pageno">${pageNo}</span></section>`;
   });
-  if (withAns){
-    pages.forEach((page)=>{
+  if (withAns && selIdx.length > 0){
+    selIdx.forEach((i)=>{
       pageNo += 1;
-      html += `<section class="print-page">${page.map((b)=>printBlockHtml(b, true)).join("")}<span class="pp-pageno">${pageNo}</span></section>`;
+      html += `<section class="print-page">${pages[i].blocks.map((b)=>printBlockHtml(b, true)).join("")}<span class="pp-pageno">${pageNo}</span></section>`;
     });
-    html += printAnswersHtml(pd, pageNo + 1);
+    /* 解答一覧は、選択したページの問題だけをセクションごとにまとめる */
+    const groups = [];
+    const byKey = new Map();
+    selIdx.forEach((i)=>{
+      for (const b of pages[i].blocks){
+        if (!byKey.has(b.section.key)){ const g = { title: b.section.title, questions: [] }; byKey.set(b.section.key, g); groups.push(g); }
+        byKey.get(b.section.key).questions.push(...b.questions);
+      }
+    });
+    html += printAnswersHtml(pd.title, groups, pageNo + 1);
   }
   html += `</div></div>`;
   return html;
@@ -5131,6 +5162,10 @@ function bindPrint(){
   on("print-do", ()=>{ window.print(); });
   document.querySelectorAll('[data-action="print-ans-toggle"]').forEach((c)=>c.addEventListener("change", ()=>{
     if (S.print) S.print.showAnswers = c.checked;
+    render();
+  }));
+  document.querySelectorAll('[data-action="print-page-toggle"]').forEach((c)=>c.addEventListener("change", ()=>{
+    if (S.print && Array.isArray(S.print.selectedPages)) S.print.selectedPages[Number(c.dataset.page)] = c.checked;
     render();
   }));
 }
