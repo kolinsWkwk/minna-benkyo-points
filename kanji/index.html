@@ -255,7 +255,7 @@ input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
 .home-row { box-sizing: border-box; height: 8.5rem; display: flex; flex-direction: column; justify-content: center; }
 
 /* ===== 印刷シート（テキスト「練習問題」と同じ体裁） =====
-   縦書き・右から左。右端に角丸の「練習問題」縦バナー、その左に指示文、
+   縦書き・右から左。右端に角丸の縦バナー（中にはセット名を縦書き）、その左に指示文、
    問題ブロック（□は番号の上、番号は全角、対象部分に傍線）の直下に解答枠の列。
    ページ下部にページ番号。--ppu は画面プレビュー用の縮小単位（印刷時は 1mm）。 */
 .print-pages { display: flex; flex-direction: column; align-items: center; gap: 1.25rem; }
@@ -273,7 +273,8 @@ input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
 .pp-qrow { display: flex; flex-direction: row-reverse; height: calc(var(--ppu) * 90); }
 .pp-banner { flex: none; width: calc(var(--ppu) * 13.5); margin-left: calc(var(--ppu) * 2.5); background: #e4e4e4; border: calc(var(--ppu) * 0.35) solid #8a8a8a; border-radius: calc(var(--ppu) * 6); display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: calc(var(--ppu) * 5) 0; }
 .pp-blines { width: calc(var(--ppu) * 7); height: calc(var(--ppu) * 1.5); border-top: calc(var(--ppu) * 0.4) solid #8a8a8a; border-bottom: calc(var(--ppu) * 0.4) solid #8a8a8a; }
-.pp-btext { writing-mode: vertical-rl; text-orientation: upright; font-size: calc(var(--ppu) * 6.8); font-weight: 800; letter-spacing: 0.28em; }
+/* バナーの中には「練習問題」ではなくセット名を縦書きで入れる（何のセットの問題かを示す） */
+.pp-btext { writing-mode: vertical-rl; text-orientation: upright; font-size: calc(var(--ppu) * 4.6); font-weight: 800; letter-spacing: 0.15em; }
 .pp-inst { flex: none; width: calc(var(--ppu) * 8.6); margin-left: calc(var(--ppu) * 2); writing-mode: vertical-rl; text-orientation: upright; font-size: calc(var(--ppu) * 2.9); line-height: 1.45; }
 .pp-q { flex: none; width: calc(var(--ppu) * var(--pp-colw, 14.6)); writing-mode: vertical-rl; text-orientation: upright; font-size: calc(var(--ppu) * 4.1); line-height: 1.5; padding: 0 calc(var(--ppu) * 0.6); overflow: hidden; display: flex; flex-direction: row; align-items: center; }
 /* ↑縦書き（vertical-rl）では flex-direction: row の主軸が縦（インライン方向）になる */
@@ -1807,7 +1808,7 @@ function bindMatome(){
   });
 }
 /* ================= バージョン管理（キャッシュ対策） ================= */
-const APP_VERSION = "2026.12.04.30";
+const APP_VERSION = "2026.12.04.31";
 function checkForUpdate(){
   try {
     if (sessionStorage.getItem("kanjiUpdateChecked") === APP_VERSION) return;
@@ -5007,10 +5008,11 @@ function buildKanjiPrint(){
   const set = S.hubSet;
   const data = S.hubData;
   const sections = [];
+  const bannerLabel = `${set.textbook}${set.title}`;
   const writings = buildWritingDrills(data);
   if (writings.length > 0){
     sections.push({
-      key: "writing", title: "書き取り",
+      key: "writing", title: "書き取り", bannerLabel,
       instruction: "★ 次の―線部を漢字に直しなさい。必要ならば、送りがなもひらがなで正しく送りなさい。",
       questions: writings.map((d)=>({ sentence: d.sentence, target: d.target, answer: d.answer })),
     });
@@ -5018,7 +5020,7 @@ function buildKanjiPrint(){
   const readings = data.practice.filter((p)=>p.kind === "reading");
   if (readings.length > 0){
     sections.push({
-      key: "reading", title: "読み",
+      key: "reading", title: "読み", bannerLabel,
       instruction: "★ 次の―線部の読みをひらがなで書きなさい。",
       questions: readings.map((p)=>({ sentence: p.sentence, target: p.target, answer: p.answer })),
     });
@@ -5036,7 +5038,7 @@ function buildGokuPrint(){
   return {
     type: "goku", blockSize: 8,
     title: `${set.textbook ? set.textbook + " ・ " : ""}${set.category} ${set.title}`,
-    sections: [{ key: "fill", title: "穴埋め", instruction: "★ 次の文の□にあてはまる語句を書きなさい。", questions }],
+    sections: [{ key: "fill", title: "穴埋め", bannerLabel: `${set.textbook || ""}${set.category}「${set.title}」`, instruction: "★ 次の文の□にあてはまる語句を書きなさい。", questions }],
   };
 }
 /* セクションごとに番号を付け、ブロック（漢字11問・語句8問）→ページ（2ブロック）へ割る。
@@ -5062,7 +5064,7 @@ function printBlockHtml(block){
     return `<div class="pp-q"><span class="pp-check"></span><span class="pp-numwrap"><span class="pp-num">${printParenNum(q.no)}</span></span><span class="pp-sent">${printPunctHtml(sent)}</span></div>`;
   }).join("");
   const head = block.sectionStart
-    ? `<div class="pp-banner"><span class="pp-blines"></span><span class="pp-btext">練習問題</span><span class="pp-blines"></span></div><div class="pp-inst">${printPunctHtml(esc(block.section.instruction))}</div>`
+    ? `<div class="pp-banner"><span class="pp-blines"></span><span class="pp-btext">${esc(block.section.bannerLabel || "")}</span><span class="pp-blines"></span></div><div class="pp-inst">${printPunctHtml(esc(block.section.instruction))}</div>`
     : "";
   const boxes = block.questions.map((q)=>`<div class="pp-ans"><span class="pp-ans-num">${printParenNum(q.no)}</span></div>`).join("");
   return `<div class="pp-block${block.sectionStart ? " has-head" : ""}"><div class="pp-qrow">${head}${cols}</div><div class="pp-arow">${boxes}</div></div>`;
