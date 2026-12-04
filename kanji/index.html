@@ -1612,7 +1612,7 @@ function bindMatome(){
   });
 }
 /* ================= バージョン管理（キャッシュ対策） ================= */
-const APP_VERSION = "2026.12.04.22";
+const APP_VERSION = "2026.12.04.23";
 function checkForUpdate(){
   try {
     if (sessionStorage.getItem("kanjiUpdateChecked") === APP_VERSION) return;
@@ -1679,14 +1679,13 @@ function groupMistakes(items){
 }
 /* ================= 復習の回えらび =================
    復習ボタン（保護者コーナーの中だけにある）を押すと、まず回（セット）を選ぶ。
-   未直しのある回が1つだけなら、選択画面を挟まずその回の画面へ進む。
-   回の画面では、その回の復習開始と、その回の記録（直し済み表示つき）ができる。 */
+   回が1つだけでも必ず選択画面を挟み、流れを常に同じにする。
+   回の画面では、その回の復習開始と、その回の記録（種別で絞り、直し済み表示つき）ができる。 */
 const REVIEW_PICK_TITLES = { reading: "読みの復習", writing: "書きの復習", meaning: "意味の復習", fill: "穴埋めの復習", test: "書き取りの復習" };
 function openReviewPick(target, kind){
   const src = target === "kanji" ? S.mistakes : S.gokuMistakes;
   const groups = groupMistakes(src.filter((m)=>m.kind === kind && m.status !== "done"));
   if (groups.length === 0) return;
-  if (groups.length === 1){ openReviewSet(target, kind, groups[0].label); return; }
   S.reviewPick = { target, kind };
   S.view = "reviewPick";
   render();
@@ -1736,6 +1735,7 @@ function bindReviewPick(){
 }
 /* ================= 復習：回の画面 =================
    選んだ回の中で、復習の開始とその回の記録の確認ができる。
+   記録は入った種別（読み／書き、意味／穴埋め／書き取り）だけで絞って出す。
    直し済みは「直し済みを表示する」を押したときだけ、この回の中に出す。 */
 function reviewSetKindLabel(target, kind){
   if (target === "kanji") return kind === "reading" ? "読み" : "書き";
@@ -1748,9 +1748,8 @@ function reviewSetHtml(){
   const src = isKanji ? S.mistakes : S.gokuMistakes;
   const inSet = src.filter((m)=>(m.setLabel || "その他") === rs.label);
   const openKind = inSet.filter((m)=>m.kind === rs.kind && m.status !== "done");
-  const openAll = inSet.filter((m)=>m.status !== "done");
-  const doneAll = inSet.filter((m)=>m.status === "done");
-  const shown = [...openAll, ...(rs.showResolved ? doneAll : [])];
+  const doneKind = inSet.filter((m)=>m.kind === rs.kind && m.status === "done");
+  const shown = [...openKind, ...(rs.showResolved ? doneKind : [])];
   const openId = isKanji ? S.openMistakeId : S.openGokuMistakeId;
   const toggleAction = isKanji ? "toggle-mistake" : "toggle-goku-mistake";
   const oneAction = isKanji ? "review-one" : "goku-review-one";
@@ -1765,8 +1764,8 @@ function reviewSetHtml(){
     </div>
     ${openKind.length > 0 ? `<button type="button" data-action="review-set-start" aria-label="${esc(REVIEW_PICK_TITLES[rs.kind] || "復習")}をはじめる" class="font-round w-full rounded-full ${startCls} btn-pop px-5 py-3.5 text-lg font-bold text-white">${esc(REVIEW_PICK_TITLES[rs.kind] || "復習")}をはじめる（${openKind.length}件）</button>` : `<p class="text-sm text-[var(--dim)]">この回の${esc(REVIEW_PICK_TITLES[rs.kind] || "復習")}は、まだ直していない問題がありません。</p>`}
     <section aria-label="この回の記録">
-      <h3 class="font-round text-lg font-bold text-[var(--text)]">この回の記録（${openAll.length}件）${doneAll.length > 0 ? `<span class="ml-2 text-sm font-bold text-[var(--dim)]">直し済み ${doneAll.length} 件</span>` : ""}</h3>
-      ${doneAll.length > 0 ? `<div class="mt-2"><button type="button" data-action="review-set-resolved" aria-pressed="${rs.showResolved}" aria-label="${rs.showResolved ? "直し済みの問題をかくす" : "直し済みの問題を表示する"}" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-1.5 text-sm font-bold text-[var(--dim)]">${rs.showResolved ? "直し済みをかくす" : `直し済みを表示する（${doneAll.length}件）`}</button></div>` : ""}
+      <h3 class="font-round text-lg font-bold text-[var(--text)]">この回の記録（${openKind.length}件）${doneKind.length > 0 ? `<span class="ml-2 text-sm font-bold text-[var(--dim)]">直し済み ${doneKind.length} 件</span>` : ""}</h3>
+      ${doneKind.length > 0 ? `<div class="mt-2"><button type="button" data-action="review-set-resolved" aria-pressed="${rs.showResolved}" aria-label="${rs.showResolved ? "直し済みの問題をかくす" : "直し済みの問題を表示する"}" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-1.5 text-sm font-bold text-[var(--dim)]">${rs.showResolved ? "直し済みをかくす" : `直し済みを表示する（${doneKind.length}件）`}</button></div>` : ""}
       ${shown.length > 0 ? `<ul class="mt-3 flex flex-col gap-2">${shown.map((m)=>{
         const open = openId === m.id;
         const kl = reviewSetKindLabel(rs.target, m.kind);
