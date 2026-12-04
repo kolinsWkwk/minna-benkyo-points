@@ -1071,12 +1071,12 @@ function visModeOf(type, id){
    管理画面の「今は表示中／非表示」表示はこの判定に合わせる。 */
 function kanjiSetVisible(s){
   if (visModeOf("kanji", s.id) === "hide") return false;
-  const n = nextKanjiForList();
+  const n = listSlotKanji(currentNext());
   return !!n && n.id === s.id;
 }
 function gokuSetVisible(s){
   if (visModeOf("goku", s.id) === "hide") return false;
-  const n = nextGokuForList();
+  const n = listSlotGoku(currentNext());
   return !!n && n.id === s.id;
 }
 function visButtonsHtml(type, s){
@@ -1539,6 +1539,18 @@ function currentNext(){
   const s = computeNextSuggestion();
   return s ? { ...s, manual: false } : null;
 }
+/* ホームのセット一覧で各タイプの枠に出るセット。「次の小テスト」（フラグ・手動指定のどちらで
+   決まっていても）にそのタイプのセットが指定されていれば、その枠は指定されたセットになり、
+   一覧では次のセットが先頭に来る。まとめ指定のときはタイプごとの次のまま（並びも変えない）。
+   管理画面の「今は表示中」判定もこの枠でそろえる。 */
+function listSlotKanji(next){
+  if (next && next.type === "kanji") return next.set;
+  return nextKanjiForList();
+}
+function listSlotGoku(next){
+  if (next && next.type === "goku") return next.set;
+  return nextGokuForList();
+}
 function nextLabel(n){
   if (!n) return "なし";
   if (n.type === "matome") return "まとめテスト";
@@ -1679,7 +1691,7 @@ function bindMatome(){
   });
 }
 /* ================= バージョン管理（キャッシュ対策） ================= */
-const APP_VERSION = "2026.12.04.25";
+const APP_VERSION = "2026.12.04.26";
 function checkForUpdate(){
   try {
     if (sessionStorage.getItem("kanjiUpdateChecked") === APP_VERSION) return;
@@ -1876,8 +1888,8 @@ function homeHtml(){
   const allMistakes = S.mistakes;
   if (!S.homeKirby) S.homeKirby = randomKirbyKey();
   const next = currentNext();
-  const listKanji = nextKanjiForList();
-  const listGoku = nextGokuForList();
+  const listKanji = listSlotKanji(next);
+  const listGoku = listSlotGoku(next);
 
   let html = `<div class="flex flex-col gap-6">`;
   if (next){
@@ -1912,7 +1924,9 @@ function homeHtml(){
       <h2 class="font-round text-lg font-bold text-[var(--text)]">セット一覧</h2>
     </div>`;
   /* 一覧に出るのは、漢字の「次」1件と語句の「次」1件だけ（各タイプ最大1件、合計2件まで）。
-     テスト済みのセットは一覧に出さない（まとめテスト・保護者コーナーから扱う）。 */
+     テスト済みのセットは一覧に出さない（まとめテスト・保護者コーナーから扱う）。
+     並びは「次の小テスト」のセットを先頭にする（フラグ・手動指定のどちらで決まっていても追随）。
+     まとめ指定のときは並びを変えない。 */
   const kanjiCard = listKanji ? `<button type="button" data-action="select-set" data-id="${listKanji.id}" aria-label="${esc(listKanji.title)}をはじめる" class="stitch rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] card-pop px-4 py-4 text-left">
       <p class="text-xs font-bold text-[var(--dim)]">${esc(listKanji.textbook)}</p>
       <h3 class="font-display mt-0.5 text-2xl font-bold text-[var(--text)]">${esc(listKanji.title)}</h3>
@@ -1921,7 +1935,8 @@ function homeHtml(){
       <p class="text-xs font-bold text-[var(--dim)]">${listGoku.textbook ? esc(listGoku.textbook) + " ・ " : ""}${esc(listGoku.category)}${listGoku.pages ? " " + esc(listGoku.pages) : ""}</p>
       <h3 class="font-display mt-0.5 text-2xl font-bold text-[var(--text)]">${esc(listGoku.title)}</h3>
     </button>` : "";
-  html += `<div class="flex flex-col gap-3">${kanjiCard}${gokuCard}</div></section>
+  const orderedCards = next && next.type === "goku" ? gokuCard + kanjiCard : kanjiCard + gokuCard;
+  html += `<div class="flex flex-col gap-3">${orderedCards}</div></section>
   <section aria-label="まとめテスト">
     <button type="button" data-action="open-matome" aria-label="まとめテストをひらく" class="stitch stitch-pink w-full rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] card-pop px-5 py-4 text-left">
       <span class="font-round text-xl font-bold text-[var(--accent)]">まとめテスト</span>
