@@ -1565,7 +1565,7 @@ function bindMatome(){
   on("matome-goku", ()=>openMatomeGoku());
 }
 /* ================= バージョン管理（キャッシュ対策） ================= */
-const APP_VERSION = "2026.12.04.17";
+const APP_VERSION = "2026.12.04.18";
 function checkForUpdate(){
   try {
     if (sessionStorage.getItem("kanjiUpdateChecked") === APP_VERSION) return;
@@ -2294,12 +2294,6 @@ function hubHtml(){
         ${randomKirbyHtml(S.hubKirby || (S.hubKirby = randomKirbyKey()))}
       </div>
     </div>
-    ${S.hubData.kanji.length > 0 ? `<div class="grid grid-cols-4 gap-2" aria-label="この回の漢字一覧">
-      ${S.hubData.kanji.map((k, i)=>`<button type="button" data-action="hub-big" data-index="${i}" aria-label="${esc(k.char)}を大きく見る" class="rounded-lg border border-[var(--border)] bg-[var(--surface)] card-pop px-1 py-2 text-center">
-        <span class="font-display block text-3xl font-bold leading-none text-[var(--text)]">${esc(k.char)}</span>
-        <span class="mt-1 block truncate text-[10px] font-bold text-[var(--dim)]">${esc(k.onyomi || "")}${k.onyomi && k.kunyomi ? " ・ " : ""}${esc(k.kunyomi || "")}</span>
-      </button>`).join("")}
-    </div>` : ""}
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
       ${modes.map((m)=>`<button type="button" data-action="hub-mode" data-mode="${m.key}" aria-label="${esc(set.title)}の${m.title}をはじめる" class="stitch ${m.stitch} rounded-[var(--radius)] border-2 bg-[var(--surface)] card-pop px-5 py-4 text-left" style="border-color:${m.color}">
         <span class="flex items-center justify-between gap-3">
