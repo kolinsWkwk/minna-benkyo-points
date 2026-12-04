@@ -297,7 +297,9 @@ input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
 /* バナーのないブロックにもバナー分の空きを入れ、上下ブロックで列位置をそろえる */
 .pp-headgap { flex: none; width: calc(var(--ppu) * 16); }
 /* 解答枠の高さは問題列の長さの半分弱（写真の実測比率：約0.43） */
-.pp-ans { flex: none; width: calc(var(--ppu) * var(--pp-colw, 14.4)); height: calc(var(--ppu) * 39); border: calc(var(--ppu) * 0.3) solid #333; text-align: center; padding-top: calc(var(--ppu) * 0.8); display: flex; justify-content: center; }
+.pp-ans { flex: none; width: calc(var(--ppu) * var(--pp-colw, 14.4)); height: calc(var(--ppu) * 39); border: calc(var(--ppu) * 0.3) solid #333; text-align: center; padding-top: calc(var(--ppu) * 0.8); display: flex; flex-direction: column; align-items: center; }
+/* 解答ありのとき、解答枠の中に答えを縦書きで記入する（赤字で解答用と分かるように） */
+.pp-ans-fill { flex: 1; display: flex; align-items: center; justify-content: center; writing-mode: vertical-rl; text-orientation: upright; font-size: calc(var(--ppu) * 3.6); font-weight: 700; color: #b91c1c; }
 .pp-ans + .pp-ans { border-right: none; }
 .pp-ans-num { font-size: calc(var(--ppu) * 3); }
 .pp-pageno { position: absolute; right: calc(var(--ppu) * 11); bottom: calc(var(--ppu) * 3.5); font-size: calc(var(--ppu) * 3.4); }
@@ -1812,7 +1814,7 @@ function bindMatome(){
   });
 }
 /* ================= バージョン管理（キャッシュ対策） ================= */
-const APP_VERSION = "2026.12.04.31";
+const APP_VERSION = "2026.12.04.32";
 function checkForUpdate(){
   try {
     if (sessionStorage.getItem("kanjiUpdateChecked") === APP_VERSION) return;
@@ -5031,7 +5033,7 @@ function buildKanjiPrint(){
       questions: readings.map((p)=>({ sentence: p.sentence, target: p.target, answer: p.answer })),
     });
   }
-  return { type: "kanji", maxBlock: 12, title: `${set.textbook} ${set.title}`, sections };
+  return { type: "kanji", maxBlock: 12, showAnswers: true, title: `${set.textbook} ${set.title}`, sections };
 }
 function buildGokuPrint(){
   const g = S.goku;
@@ -5042,7 +5044,7 @@ function buildGokuPrint(){
     return { sentence: b.sentence ?? item.example ?? b.target, target: null, answer: item.word };
   });
   return {
-    type: "goku", maxBlock: 8,
+    type: "goku", maxBlock: 8, showAnswers: true,
     title: `${set.textbook ? set.textbook + " ・ " : ""}${set.category} ${set.title}`,
     sections: [{ key: "fill", title: "穴埋め", bannerLabel: `${set.textbook || ""}${set.category}「${set.title}」`, instruction: "★ 次の文の□にあてはまる語句を書きなさい。", questions }],
   };
@@ -5069,7 +5071,7 @@ function paginatePrint(pd){
   }
   return pages;
 }
-function printBlockHtml(block){
+function printBlockHtml(block, filled){
   const cols = block.questions.map((q)=>{
     const parts = q.target ? splitSentence(q.sentence, q.target) : null;
     const sent = parts
@@ -5080,7 +5082,7 @@ function printBlockHtml(block){
   const head = block.sectionStart
     ? `<div class="pp-banner"><span class="pp-blines"></span><span class="pp-btext">${printChoHtml(esc(block.section.bannerLabel || ""))}</span><span class="pp-blines"></span></div>`
     : `<div class="pp-headgap"></div>`;
-  const boxes = block.questions.map((q)=>`<div class="pp-ans"><span class="pp-ans-num">${printParenNum(q.no)}</span></div>`).join("");
+  const boxes = block.questions.map((q)=>`<div class="pp-ans"><span class="pp-ans-num">${printParenNum(q.no)}</span>${filled ? `<span class="pp-ans-fill">${printPunctHtml(esc(q.answer))}</span>` : ""}</div>`).join("");
   return `<div class="pp-block${block.sectionStart ? " has-head" : ""}"><div class="pp-qrow">${head}${cols}</div><div class="pp-arow">${boxes}</div></div>`;
 }
 function printAnswersHtml(pd, pageNo){
@@ -5094,17 +5096,27 @@ function printHtml(){
   const pd = S.print;
   if (!pd) return `<p class="py-10 text-center font-bold text-[var(--dim)]">印刷データがありません</p>`;
   const pages = paginatePrint(pd);
+  const withAns = pd.showAnswers !== false;
   let html = `<div class="flex flex-col gap-4">
     <div class="print-head flex items-center justify-between gap-3">
       <button type="button" data-action="print-back" aria-label="もどる" class="font-round rounded-full border border-[var(--border)] bg-[var(--surface)] btn-pop-soft px-4 py-1.5 text-sm font-bold text-[var(--text)]">← もどる</button>
       <span class="font-round text-base font-bold text-[var(--text)]">${esc(pd.title)}</span>
+      <label class="font-round flex items-center gap-1.5 text-sm font-bold text-[var(--text)]"><input type="checkbox" data-action="print-ans-toggle" ${withAns ? "checked" : ""} class="h-5 w-5 accent-[#e56b8c]">解答も印刷する</label>
       <button type="button" data-action="print-do" aria-label="印刷する" class="font-round rounded-full bg-[var(--accent)] btn-pop px-6 py-2 text-base font-bold text-white">印刷する</button>
     </div>
     <div class="print-pages" style="--pp-colw:${pd.type === "goku" ? 20 : 14.4}">`;
-  pages.forEach((page, pi)=>{
-    html += `<section class="print-page">${page.map(printBlockHtml).join("")}<span class="pp-pageno">${pi + 1}</span></section>`;
+  let pageNo = 0;
+  pages.forEach((page)=>{
+    pageNo += 1;
+    html += `<section class="print-page">${page.map((b)=>printBlockHtml(b, false)).join("")}<span class="pp-pageno">${pageNo}</span></section>`;
   });
-  html += printAnswersHtml(pd, pages.length + 1);
+  if (withAns){
+    pages.forEach((page)=>{
+      pageNo += 1;
+      html += `<section class="print-page">${page.map((b)=>printBlockHtml(b, true)).join("")}<span class="pp-pageno">${pageNo}</span></section>`;
+    });
+    html += printAnswersHtml(pd, pageNo + 1);
+  }
   html += `</div></div>`;
   return html;
 }
@@ -5117,6 +5129,10 @@ function bindPrint(){
     render();
   });
   on("print-do", ()=>{ window.print(); });
+  document.querySelectorAll('[data-action="print-ans-toggle"]').forEach((c)=>c.addEventListener("change", ()=>{
+    if (S.print) S.print.showAnswers = c.checked;
+    render();
+  }));
 }
 </script>
 </body>
