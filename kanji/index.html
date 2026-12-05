@@ -298,8 +298,8 @@ input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
 .pp-headgap { flex: none; width: calc(var(--ppu) * 16); }
 /* 解答枠の高さは問題列の長さの半分弱（写真の実測比率：約0.43） */
 .pp-ans { flex: none; width: calc(var(--ppu) * var(--pp-colw, 14.4)); height: calc(var(--ppu) * 39); border: calc(var(--ppu) * 0.3) solid #333; text-align: center; padding-top: calc(var(--ppu) * 0.8); display: flex; flex-direction: column; align-items: center; }
-/* 解答ありのとき、解答枠の中に答えを縦書きで記入する（赤字で解答用と分かるように） */
-.pp-ans-fill { flex: 1; display: flex; align-items: center; justify-content: center; writing-mode: vertical-rl; text-orientation: upright; font-size: calc(var(--ppu) * 4.7); font-weight: 700; color: #b91c1c; }
+/* 解答ありのとき、解答枠の中に答えを縦書きで記入する（文字色は黒） */
+.pp-ans-fill { flex: 1; display: flex; align-items: center; justify-content: center; writing-mode: vertical-rl; text-orientation: upright; font-size: calc(var(--ppu) * 6.3); font-weight: 700; color: #000; }
 .pp-ans + .pp-ans { border-right: none; }
 .pp-ans-num { font-size: calc(var(--ppu) * 3); }
 .pp-pageno { position: absolute; right: calc(var(--ppu) * 11); bottom: calc(var(--ppu) * 3.5); font-size: calc(var(--ppu) * 3.4); }
@@ -1817,7 +1817,7 @@ function bindMatome(){
   });
 }
 /* ================= バージョン管理（キャッシュ対策） ================= */
-const APP_VERSION = "2026.12.04.35";
+const APP_VERSION = "2026.12.04.36";
 function checkForUpdate(){
   try {
     if (sessionStorage.getItem("kanjiUpdateChecked") === APP_VERSION) return;
