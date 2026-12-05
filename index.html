@@ -389,6 +389,8 @@ const eq = (col,val)=>`${col}=eq.${encodeURIComponent(val)}`;
 
 /* ================= 状態 ================= */
 let poolSelectedCategory = "";
+/* 子供専用URL: ?kid=名前（または子のid）。その子だけを表示し、保護者タブと子供の切り替えを出さない */
+const KID = (()=>{ try { return new URLSearchParams(location.search).get("kid") || null; } catch { return null; } })();
 let S = {
   children: [], childId: null, settings: null, pinHash: null, pinUnlocked: false,
   pool: [], tasks: [], ledger: [], tests: [], mocks: [], studies: [], plays: [],
@@ -598,7 +600,11 @@ async function loadAll(){
   S.pinHash = pinRows[0]?.value?.hash ?? null;
   S.pinUnlocked = !!S.pinHash && (()=>{ try { return localStorage.getItem("mbpPinHash") === S.pinHash; } catch { return false; } })();
   const saved = (()=>{ try { return localStorage.getItem("minna-child-id"); } catch { return null; } })();
-  if (!S.childId || !S.children.some(c=>c.id===S.childId)){
+  if (KID){
+    const k = S.children.find(c=>c.id===KID) ?? S.children.find(c=>c.name===KID) ?? S.children.find(c=>c.name.startsWith(KID));
+    S.childId = k ? k.id : null;
+    S.tab = "study";
+  } else if (!S.childId || !S.children.some(c=>c.id===S.childId)){
     S.childId = (saved && S.children.some(c=>c.id===saved)) ? saved : (S.children[0]?.id ?? null);
   }
   if (S.childId) await loadChild();
@@ -1467,12 +1473,13 @@ function navOnPopState(e){
 }
 function render(){
   const app = document.getElementById("app");
+  if (KID && S.tab==="parent") S.tab = "study";   // 子供専用URLでは保護者画面に入れない
   const child = currentChild();
   document.body.setAttribute("data-theme", themeOf(child));
   if (!child){
     app.innerHTML = `<div style="padding-top:2rem"><div class="card">
-      <p style="font-weight:800">子どもが登録されていません。</p>
-      <p style="color:var(--dim);font-weight:700;font-size:.9rem">「保護者」タブから追加してください。</p>
+      <p style="font-weight:800">${KID ? "この子のページが見つかりません。URLを確認してください。" : "子どもが登録されていません。"}</p>
+      <p style="color:var(--dim);font-weight:700;font-size:.9rem">${KID ? "" : "「保護者」タブから追加してください。"}</p>
       ${renderTabs()}
       ${S.tab==="parent" ? renderParent() : ""}
     </div></div>`;
@@ -1488,7 +1495,7 @@ function render(){
   const pendPts = pendingPoints(child.id);
   let html = `
   <div style="display:flex;flex-wrap:wrap;gap:.5rem;padding-top:1.25rem" role="group" aria-label="子どもの切り替え">
-    ${S.children.map(c=>{
+    ${(KID ? S.children.filter(c=>c.id===child.id) : S.children).map(c=>{
       const b = c.id===child.id ? balanceOf(c.id) : (S.balanceByChild?.[c.id] ?? 0);
       const pc = c.id===child.id ? pendingItems(c.id).length : (S.pendingByChild?.[c.id] ?? 0);
       return `<button type="button" data-switch-child="${c.id}" aria-pressed="${c.id===child.id}"
@@ -1497,7 +1504,7 @@ function render(){
         ${pc>0?`<span class="chip" style="background:var(--gold);color:#4a3200">確認待ち${pc}</span>`:""}
       </button>`;
     }).join("")}
-    ${S.children.length < MAX_CHILDREN ? `<button type="button" id="topAddToggle" style="min-height:48px;border-radius:999px;border:2px dashed var(--pink-deep);background:var(--surface);padding:.3rem 1.1rem;font-size:1rem;font-weight:800;color:var(--pink-deep)">＋ 子どもを追加</button>` : ""}
+    ${!KID && S.children.length < MAX_CHILDREN ? `<button type="button" id="topAddToggle" style="min-height:48px;border-radius:999px;border:2px dashed var(--pink-deep);background:var(--surface);padding:.3rem 1.1rem;font-size:1rem;font-weight:800;color:var(--pink-deep)">＋ 子どもを追加</button>` : ""}
   </div>
   ${S.showTopAdd && S.children.length < MAX_CHILDREN ? `
   <div class="card" style="margin-top:.8rem">
@@ -1549,10 +1556,10 @@ function render(){
 function renderTabs(){
   const pendCount = S.childId ? pendingItems(S.childId).length : 0;
   const t = S.tab;
-  return `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.5rem;margin-top:1.25rem" role="tablist" aria-label="画面切り替え">
+  return `<div style="display:grid;grid-template-columns:${KID?"1fr 1fr":"1fr 1fr 1fr"};gap:.5rem;margin-top:1.25rem" role="tablist" aria-label="画面切り替え">
     <button type="button" class="tab-btn ${t==="study"?"on-mint":""}" data-tab="study">勉強</button>
     <button type="button" class="tab-btn ${t==="play"?"on-pink":""}" data-tab="play">遊びカレンダー</button>
-    <button type="button" class="tab-btn ${t==="parent"?"on-gold":""}" data-tab="parent">保護者${pendCount>0?`（${pendCount}）`:""}</button>
+    ${KID ? "" : `<button type="button" class="tab-btn ${t==="parent"?"on-gold":""}" data-tab="parent">保護者${pendCount>0?`（${pendCount}）`:""}</button>`}
   </div>`;
 }
 function bindCommon(){
